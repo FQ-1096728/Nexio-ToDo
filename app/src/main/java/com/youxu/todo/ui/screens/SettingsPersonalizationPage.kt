@@ -18,23 +18,38 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.basiccomponent.BasicComponent
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.dropdown.DropdownDefaults
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.DropdownMaskMode
+import com.haooz.nexioui.dropdown.DropdownPanelDragSelectState
+import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.ArrowUpDown
 import com.haooz.nexioui.icon.extended.Background
 import com.haooz.nexioui.icon.extended.Ok
-import com.haooz.nexioui.icon.extended.Tune
-import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.scrolledge.scrollEdge
-import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.switchpreference.SwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -50,23 +65,20 @@ import com.youxu.todo.diag.CrashDiagnostics
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.ui.components.SectionHeader
 import com.youxu.todo.ui.theme.AppDarkColorScheme
+import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.AppLightColorScheme
-import com.youxu.todo.ui.theme.materialLevelKeys
-import com.youxu.todo.ui.theme.materialLevelLabels
-import com.youxu.todo.ui.theme.materialLevelOf
-import com.youxu.todo.ui.theme.materialLevelSummary
 
 /**
  * 应用个性化二级页：
  * - 主题模式：上方两个方框分别预览浅色 / 深色外观，点击方框直接选择对应模式；下方是「跟随系统」开关；
- * - 玻璃材质：沿用 NexioUI SegmentedControl 选择柔光 / 液态 / 磨砂 / 关闭。
+ * - 玻璃材质：折叠菜单栏（左侧「玻璃材质」文字，右侧当前档位），点开为与今日页排序按钮同款的
+ *   NexioUI OverlayDropdownPopup 玻璃面板（柔光 / 液态 / 磨砂 / 关闭，底层由 SoftGlass 渲染）。
  */
 @Composable
 internal fun PersonalizationSettingsPage(
     data: AppData,
     repository: TodoRepository,
     backdrop: LayerBackdrop,
-    baseBackdrop: GlassBackdrop,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,34 +177,132 @@ internal fun PersonalizationSettingsPage(
             }
             item(key = "glass-card") {
                 SettingsCard {
-                    BasicComponent(
-                        title = "玻璃材质",
-                        summary = materialLevelSummary(settings.materialLevel),
-                        startAction = { SettingIcon(NexioIcons.Tune, scheme.primary) },
-                        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
-                        bottomAction = {
-                            SegmentedControl(
-                                options = materialLevelLabels,
-                                selectedIndex = materialLevelKeys.indexOf(settings.materialLevel).coerceAtLeast(0),
-                                onSelect = { index ->
-                                    val key = materialLevelKeys.getOrElse(index) { "none" }
-                                    NexioMaterial.level = materialLevelOf(key)
-                                    CrashDiagnostics.noteMaterialSelected(context, key)
-                                    FeatureLogRecorder.log("玻璃材质切换为：${materialLevelLabels.getOrElse(index) { key }}")
-                                    repository.updateSettings(repository.data.value.settings.copy(materialLevel = key))
-                                },
-                                backdrop = baseBackdrop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp),
-                            )
-                        },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NexioText(
+                            text = "玻璃材质",
+                            style = NexioTheme.textStyles.headline1,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassMaterialDropdown(
+                            currentKey = settings.materialLevel,
+                            onSelect = { key ->
+                                // 统一经 AppGlass（SoftGlass 渲染方案）切换材质档位
+                                AppGlass.applyLevel(key)
+                                CrashDiagnostics.noteMaterialSelected(context, key)
+                                FeatureLogRecorder.log("玻璃材质切换为：${AppGlass.labelOf(key)}")
+                                repository.updateSettings(repository.data.value.settings.copy(materialLevel = key))
+                            },
+                            backdrop = backdrop,
+                        )
+                    }
                 }
             }
-
             }
         }
+    }
+}
+
+/**
+ * 玻璃材质选择器：折叠态是右侧的胶囊按钮（显示当前档位 + 箭头），点击后使用与今日页排序按钮
+ * 相同的 NexioUI [OverlayDropdownPopup] 原位形变展开为玻璃菜单（SoftGlass 渲染，采样当前页面内容层）。
+ */
+@Composable
+private fun GlassMaterialDropdown(
+    currentKey: String,
+    onSelect: (String) -> Unit,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    // 触发内容只在弹层彻底退场后显示（与今日页排序按钮一致，避免与收起态内容叠字）
+    var popupFullyDismissed by remember { mutableStateOf(true) }
+    var triggerSize by remember { mutableStateOf(IntSize.Zero) }
+    val dragSelectState = remember {
+        DropdownPanelDragSelectState(maskMode = DropdownMaskMode.Sliding)
+    }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            repeat(2) { withFrameNanos { } }
+            popupFullyDismissed = false
+        }
+    }
+    val triggerAlpha = if (popupFullyDismissed) 1f else 0f
+    val label = AppGlass.labelOf(currentKey)
+    val entry = DropdownEntry(
+        items = AppGlass.levelKeys.map { key ->
+            DropdownItem(
+                text = AppGlass.labelOf(key),
+                summary = AppGlass.summary(key),
+                selected = key == currentKey,
+                onClick = { onSelect(key) },
+            )
+        },
+    )
+    Box(
+        modifier = modifier.onSizeChanged { triggerSize = it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Button(
+            onClick = { expanded = !expanded },
+            // 远超半高的圆角会按短边一半收敛为胶囊
+            cornerRadius = 48.dp,
+            minWidth = 0.dp,
+            minHeight = 34.dp,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+            colors = ButtonDefaults.buttonColors(),
+        ) {
+            GlassMaterialTriggerContent(
+                label = label,
+                contentColor = androidx.compose.material3.LocalContentColor.current.copy(alpha = triggerAlpha),
+            )
+        }
+        OverlayDropdownPopup(
+            entries = listOf(entry),
+            show = expanded,
+            onDismiss = { expanded = false },
+            onDismissFinished = { popupFullyDismissed = true },
+            maxHeight = null,
+            dropdownColors = DropdownDefaults.dropdownColors(),
+            renderInRootScaffold = true,
+            collapseOnSelection = true,
+            liquidGlassBackdrop = backdrop,
+            collapseSize = triggerSize,
+            collapseExtra = DpSize(14.dp, 10.dp),
+            collapseContent = {
+                GlassMaterialTriggerContent(
+                    label = label,
+                    contentColor = NexioTheme.colorScheme.onSurfaceVariantActions,
+                )
+            },
+            dragSelectState = dragSelectState,
+        )
+    }
+}
+
+/** 触发按钮与下拉面板收起态共用内容：当前档位文字 + 上下箭头。 */
+@Composable
+private fun GlassMaterialTriggerContent(label: String, contentColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        NexioText(
+            text = label,
+            style = NexioTheme.textStyles.footnote1,
+            color = contentColor,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = NexioIcons.Basic.ArrowUpDown,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(15.dp),
+        )
     }
 }
 

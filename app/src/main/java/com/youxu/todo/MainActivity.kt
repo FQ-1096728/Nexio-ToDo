@@ -5,12 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.haooz.nexioui.material.NexioMaterial
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.diag.CrashDiagnostics
 import com.youxu.todo.ui.YouxuApp
+import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.LocaleController
-import com.youxu.todo.ui.theme.materialLevelOf
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -32,8 +31,8 @@ class MainActivity : ComponentActivity() {
         if (policy.persistMaterialKey != null && policy.persistMaterialKey != savedLevel) {
             repository.updateSettings(repository.data.value.settings.copy(materialLevel = policy.persistMaterialKey))
         }
-        // 首帧之前先按安全策略应用玻璃材质档位（Soft / Liquid / Frosted / None），避免启动后闪烁
-        NexioMaterial.level = materialLevelOf(policy.materialKey)
+        // 首帧之前先按安全策略应用玻璃材质档位（统一走 AppGlass → SoftGlass 渲染方案），避免启动后闪烁
+        AppGlass.applyLevel(policy.materialKey)
         setContent {
             YouxuApp(
                 repository = repository,

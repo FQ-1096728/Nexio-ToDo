@@ -107,10 +107,15 @@ enum class AppLanguage(val tag: String, val label: String) {
     }
 }
 
-/** 应用设置：materialLevel 取 soft / liquid / frosted / none；默认关闭玻璃材质以保证首次启动稳定。 */
+/**
+ * 应用设置：materialLevel 取 soft / liquid / frosted / none。
+ * 默认使用柔光玻璃（soft，SoftGlass 渲染方案）；若渲染异常由 CrashDiagnostics 自动回退到关闭。
+ */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val materialLevel: String = "none",
+    val materialLevel: String = "soft",
+    /** 是否已完成「默认柔光玻璃」的一次性迁移：旧版本默认值为关闭，升级后自动切为柔光。 */
+    val glassSoftDefaultApplied: Boolean = false,
     val languageTag: String = AppLanguage.SYSTEM.tag,
     /** 用户通过系统文件夹选择器选定的备份目录（SAF tree URI）；为空表示默认公共 Download 目录。 */
     val backupFolderUri: String = "",

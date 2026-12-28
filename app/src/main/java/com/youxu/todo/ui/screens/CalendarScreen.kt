@@ -74,9 +74,12 @@ import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.ui.components.EmptyStateCard
 import com.youxu.todo.ui.components.LongTermCard
 import com.youxu.todo.ui.components.SectionHeader
+import com.youxu.todo.ui.components.TaskBatchActionBar
 import com.youxu.todo.ui.components.TaskCard
 import com.youxu.todo.ui.components.TaskTagRow
+import com.youxu.todo.ui.components.rememberTaskBatchState
 import com.youxu.todo.ui.sheets.DatePickerDialog
+import com.youxu.todo.ui.theme.AppMotion
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -95,6 +98,7 @@ fun CalendarScreen(
     behavior: SharedScrollBehavior,
     contentPadding: PaddingValues,
     backdrop: GlassBackdrop,
+    inlineBackdrop: GlassBackdrop,
     selectedDate: LocalDate,
     onSelectDate: (LocalDate) -> Unit,
     onEditTask: (Task) -> Unit,
@@ -104,6 +108,8 @@ fun CalendarScreen(
     val today = DateUtils.today()
     val now = System.currentTimeMillis()
     val density = LocalDensity.current
+    // 本页（所选日期）任务批量编辑
+    val batch = rememberTaskBatchState()
 
     var monthEpochDay by rememberSaveable {
         mutableLongStateOf(YearMonth.from(selectedDate).atDay(1).toEpochDay())
@@ -127,9 +133,10 @@ fun CalendarScreen(
                 else -> 0f
             }
             val anim = Animatable(collapse)
+            // 使用 NexioUI 弹簧（folmeSpring）驱动日历收起 / 展开吸附
             anim.animateTo(
                 targetValue = target,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                animationSpec = AppMotion.settle(),
             ) {
                 collapse = value
             }
@@ -416,11 +423,11 @@ fun CalendarScreen(
         }
         Spacer(Modifier.height(6.dp))
 
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+                .fillMaxSize()
                 // 只观察列表区域的手指按下 / 抬起，不消费事件：松手时用速度与当前进度决定收起或展开
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -484,7 +491,11 @@ fun CalendarScreen(
                         today = today,
                         now = now,
                         onToggle = { repository.toggleTaskCompleted(task.id) },
-                        onClick = { onEditTask(task) },
+                        onEdit = { onEditTask(task) },
+                        batchMode = batch.active,
+                        batchSelected = batch.isSelected(task.id),
+                        onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                        onSelectToggle = { batch.toggle(task.id) },
                     )
                 }
             }
@@ -497,8 +508,12 @@ fun CalendarScreen(
                         task = task,
                         today = today,
                         onToggleMilestone = { milestoneId -> repository.toggleMilestone(task.id, milestoneId) },
-                        onClick = { onEditTask(task) },
+                        onEdit = { onEditTask(task) },
                         onToggleCompleted = { repository.toggleLongTermCompleted(task.id) },
+                        batchMode = batch.active,
+                        batchSelected = batch.isSelected(task.id),
+                        onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                        onSelectToggle = { batch.toggle(task.id) },
                     )
                 }
             }
@@ -519,6 +534,27 @@ fun CalendarScreen(
                     )
                 }
             }
+        }
+
+        // 本页（所选日期）任务批量编辑操作栏：玻璃按钮悬浮在底部导航栏上方
+        TaskBatchActionBar(
+            state = batch,
+            allTaskIds = (dayTasks + dayLongTerms).map { it.id }.distinct(),
+            backdrop = inlineBackdrop,
+            onSetCompleted = { ids ->
+                repository.setTasksCompleted(ids, true)
+                batch.exit()
+            },
+            onDelete = { ids ->
+                repository.deleteTasks(ids)
+                batch.exit()
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 8.dp),
+        )
         }
     }
 

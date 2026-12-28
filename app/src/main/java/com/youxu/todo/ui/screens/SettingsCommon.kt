@@ -39,7 +39,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -47,10 +46,12 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
+import com.youxu.todo.ui.components.BlurredTopBar
+import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.appBackgroundBrush
+import com.youxu.todo.ui.theme.appContentBackdrop
 
 /** 当前发布版本号（与 app/build.gradle.kts 的 versionName 保持一致）。 */
 internal const val APP_VERSION = "v0.1.0-beta1229"
@@ -61,21 +62,21 @@ internal const val PROJECT_RELEASES_URL = "$PROJECT_REPO_URL/releases"
 internal const val PROJECT_LICENSE_URL = "$PROJECT_REPO_URL/blob/main/LICENSE"
 
 /**
- * 设置菜单图标底座（参考 Nexio Schedule 的设置页菜单图标）：
- * 28dp G2 连续圆角方块 + 纯色强调底色 + 白色图标；48dp 大号用于关于页头部。
+ * 设置菜单图标底座（参考 Nexio Schedule 的设置页菜单图标并放大）：
+ * 34dp G2 连续圆角方块 + 纯色强调底色 + 白色图标；大号用于关于页头部。
  */
 @Composable
 internal fun SettingsEntryTile(
     icon: ImageVector,
     color: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 28.dp,
-    iconSize: Dp = 17.dp,
+    size: Dp = 34.dp,
+    iconSize: Dp = 20.dp,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .continuousBackground(color, if (size >= 44.dp) 13.dp else 8.dp),
+            .continuousBackground(color, if (size >= 44.dp) 15.dp else 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -187,21 +188,21 @@ internal fun SettingsOptionChip(
     }
 }
 
-/** 偏好项左侧的淡色圆角图标底座（G2 连续圆角）。 */
+/** 偏好项 / 弹窗选项左侧的淡色圆角图标底座（G2 连续圆角）。 */
 @Composable
 internal fun SettingIcon(icon: ImageVector, tint: Color) {
     Box(
         modifier = Modifier
             .padding(end = 12.dp)
-            .size(34.dp)
-            .continuousBackground(tint.copy(alpha = 0.14f), 11.dp),
+            .size(38.dp)
+            .continuousBackground(tint.copy(alpha = 0.14f), 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -246,23 +247,26 @@ internal fun SettingsPageScaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            CollapsibleTopAppBar(
-                title = title,
-                scrollBehavior = behavior,
-                startAction = { backdropAlpha, shadowAlpha ->
-                    IconButton(
-                        onClick = onBack,
-                        backdrop = backdrop,
-                        icon = NexioIcons.ChevronBackward,
-                        contentDescription = backContentDescription,
-                        modifier = Modifier.padding(start = 18.dp),
-                        iconSize = 22.dp,
-                        iconTint = scheme.onSurface,
-                        backdropAlpha = backdropAlpha,
-                        shadowAlpha = shadowAlpha,
-                    )
-                },
-            )
+            // 所有设置页顶栏统一经由 BlurredTopBar 开启 NexioUI 渐进模糊（底层 SoftGlass 采样）
+            BlurredTopBar(backdrop = backdrop) {
+                CollapsibleTopAppBar(
+                    title = title,
+                    scrollBehavior = behavior,
+                    startAction = { backdropAlpha, shadowAlpha ->
+                        IconButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            icon = NexioIcons.ChevronBackward,
+                            contentDescription = backContentDescription,
+                            modifier = Modifier.padding(start = 18.dp),
+                            iconSize = 22.dp,
+                            iconTint = scheme.onSurface,
+                            backdropAlpha = backdropAlpha,
+                            shadowAlpha = shadowAlpha,
+                        )
+                    },
+                )
+            }
         },
         bottomBar = bottomBar,
     ) { padding ->
@@ -294,21 +298,10 @@ internal fun SettingsPageLayer(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                if (glassEffectsOn) {
-                    Modifier.layerBackdrop(
-                        backdrop = backdrop,
-                        recordKey = recordKey,
-                        mustRecord = mustRecord,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
+            .appContentBackdrop(backdrop = backdrop, recordKey = recordKey, mustRecord = mustRecord),
     ) {
         Box(
             modifier = Modifier

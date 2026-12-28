@@ -40,6 +40,18 @@ object DateUtils {
 
     fun formatTime(hour: Int, minute: Int): String = "${two(hour)}:${two(minute)}"
 
+    /** 完整日期时间：yyyy-MM-dd HH:mm（详情展开时展示创建 / 截止时间）。 */
+    fun formatDateTime(millis: Long): String {
+        val dt = toLocalDateTime(millis)
+        return "${dt.year}-${two(dt.monthValue)}-${two(dt.dayOfMonth)} ${two(dt.hour)}:${two(dt.minute)}"
+    }
+
+    /** 完整日期：yyyy-MM-dd。 */
+    fun formatDate(millis: Long): String {
+        val date = toLocalDate(millis)
+        return "${date.year}-${two(date.monthValue)}-${two(date.dayOfMonth)}"
+    }
+
     fun weekdayShort(isoDay: Int): String =
         listOf("一", "二", "三", "四", "五", "六", "日")[(isoDay - 1).coerceIn(0, 6)]
 

@@ -154,7 +154,7 @@ fun LongTermScreen(
                         task = task,
                         today = today,
                         onToggleMilestone = { milestoneId -> repository.toggleMilestone(task.id, milestoneId) },
-                        onClick = { onEditTask(task) },
+                        onEdit = { onEditTask(task) },
                         onToggleCompleted = { repository.toggleLongTermCompleted(task.id) },
                     )
                 }

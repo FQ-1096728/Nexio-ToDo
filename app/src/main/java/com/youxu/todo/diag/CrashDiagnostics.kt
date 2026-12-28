@@ -118,15 +118,15 @@ object CrashDiagnostics {
         val pendingCrash = prefs.getString(KEY_CRASH, null)
         val crashFile = prefs.getString(KEY_CRASH_FILE, null)
         val wasLaunching = prefs.getBoolean(KEY_LAUNCHING, false)
-        val lastVersion = prefs.getInt(KEY_LAST_VERSION, 0)
-        val versionChanged = lastVersion != versionCode
         val lastLaunchMaterial = prefs.getString(KEY_LAUNCH_MATERIAL, "unknown") ?: "unknown"
         val trialMaterial = prefs.getString(KEY_TRIAL_MATERIAL, null)
             ?.takeIf { prefs.getBoolean(KEY_TRIAL_ACTIVE, false) && it in validLevels && it != "none" }
         val savedKey = safeSavedKey
         val hasCrash = !pendingCrash.isNullOrBlank()
 
-        val forceSafe = hasCrash || wasLaunching || trialMaterial != null || versionChanged
+        // 仅在真实异常（崩溃 / 上次未完成首帧 / 材质试用异常）时回退为关闭；
+        // 普通版本升级不再强制关闭玻璃材质，保持「柔光玻璃」默认体验。
+        val forceSafe = hasCrash || wasLaunching || trialMaterial != null
         val effectiveKey = if (forceSafe) "none" else savedKey
         val persistKey = if (forceSafe && savedKey != "none") "none" else null
 
@@ -151,13 +151,6 @@ object CrashDiagnostics {
                 title = "玻璃材质已自动关闭",
                 summary = "上次开启「${materialLabel(trialMaterial)}」后应用异常退出，且没有捕获到 Java 异常（可能是原生崩溃）。为避免继续闪退，本次已自动切回「关闭」，你可以在设置中重新尝试。",
                 report = buildTrialReport(app, trialMaterial),
-            )
-
-            versionChanged && savedKey != "none" -> StartupNotice(
-                kind = StartupNoticeKind.SafeSwitch,
-                title = "已启用兼容启动",
-                summary = "为避免升级后启动闪退，本次更新首次启动暂时把玻璃材质切回「关闭」。应用可以正常使用；如需玻璃效果，请到「设置 → 玻璃材质」手动开启。若开启后闪退，下次启动会自动恢复为「关闭」并显示错误信息。",
-                report = null,
             )
 
             else -> null

@@ -163,6 +163,32 @@ class TodoRepository private constructor(context: Context) {
         )
     }
 
+    /** 批量编辑：一次提交把选中的任务 / 长期目标统一设为完成或未完成。 */
+    fun setTasksCompleted(taskIds: Collection<String>, completed: Boolean) {
+        if (taskIds.isEmpty()) return
+        val ids = taskIds.toSet()
+        val now = System.currentTimeMillis()
+        val current = _data.value
+        val tasks = current.tasks.map { task ->
+            if (task.id !in ids) task else task.copy(
+                completed = completed,
+                completedAt = if (completed) (task.completedAt ?: now) else null,
+            )
+        }
+        commit(newData = current.copy(tasks = tasks), taskIds = ids)
+    }
+
+    /** 批量编辑：一次提交删除选中的任务 / 长期目标（提醒在落盘时一并取消）。 */
+    fun deleteTasks(taskIds: Collection<String>) {
+        if (taskIds.isEmpty()) return
+        val ids = taskIds.toSet()
+        val current = _data.value
+        commit(
+            newData = current.copy(tasks = current.tasks.filterNot { it.id in ids }),
+            taskIds = ids,
+        )
+    }
+
     /** 单次任务：切换完成状态。 */
     fun toggleTaskCompleted(taskId: String) {
         val now = System.currentTimeMillis()
@@ -367,9 +393,18 @@ class TodoRepository private constructor(context: Context) {
             habits.flatMap { it.tags }
         val tags = PresetTags + referencedTags.filterNot { it in PresetTags }.distinct()
         val rawSettings = raw.settings
+        val rawMaterial = rawSettings?.materialLevel?.takeIf { it in VALID_MATERIAL_LEVELS }
+        val softDefaultApplied = rawSettings?.glassSoftDefaultApplied ?: false
+        // 旧版本默认材质为「关闭」：首次升级到默认柔光玻璃的版本时，把仍为默认（未记录迁移标记且值为 none/空）的材质切为 soft
+        val materialLevel = when {
+            !softDefaultApplied && (rawMaterial == null || rawMaterial == "none") -> "soft"
+            rawMaterial == null -> "soft"
+            else -> rawMaterial
+        }
         val settings = AppSettings(
             themeMode = rawSettings?.themeMode ?: ThemeMode.SYSTEM,
-            materialLevel = rawSettings?.materialLevel?.takeIf { it in VALID_MATERIAL_LEVELS } ?: "none",
+            materialLevel = materialLevel,
+            glassSoftDefaultApplied = true,
             languageTag = AppLanguage.fromTag(rawSettings?.languageTag).tag,
             backupFolderUri = rawSettings?.backupFolderUri ?: "",
             webDavUrl = rawSettings?.webDavUrl ?: "",

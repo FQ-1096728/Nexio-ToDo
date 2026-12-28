@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,7 +92,8 @@ fun TagManagerSheet(
         show = show,
         title = "按标签查看",
         dimBackground = true,
-        isAlwaysExpanded = true,
+        // 不再强制全程展开：默认停在内容自然高度（正好包住标签与新建卡片），上滑才展开到全高
+        isAlwaysExpanded = false,
         onDismissRequest = onDismissRequest,
         onSheetContentBackdropCreated = { holder.value = it },
         liquidGlassBackdrop = backdrop,
@@ -100,15 +101,16 @@ fun TagManagerSheet(
         contentRecordKey = listOf(tags, selectedTag, input, error, pendingDelete, show),
         contentMustRecord = { scroll.isScrollInProgress },
     ) {
+        // 高度按内容自适应（上限 440dp）：内容少时底部不留大片空白，标签很多时可在卡片内滚动
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .heightIn(max = 440.dp)
                 .scrollEdge(state = scroll, behavior = null)
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
-                .padding(top = 88.dp, bottom = 24.dp),
+                .padding(top = 84.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EditorCard {

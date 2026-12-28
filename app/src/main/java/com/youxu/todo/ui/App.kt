@@ -3,7 +3,6 @@ package com.youxu.todo.ui
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
+import com.haooz.nexioui.material.LocalMaterialNoneEnabled
+import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarDefaults
@@ -61,8 +61,6 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.youxu.todo.data.DateUtils
@@ -77,6 +75,7 @@ import com.youxu.todo.diag.CrashDiagnostics
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.diag.StartupNotice
 import com.youxu.todo.reminder.ReminderScheduler
+import com.youxu.todo.ui.components.BlurredTopBar
 import com.youxu.todo.ui.components.StartupNoticeDialog
 import com.youxu.todo.ui.components.UpdateFoundDialog
 import com.youxu.todo.ui.screens.CalendarScreen
@@ -90,8 +89,11 @@ import com.youxu.todo.ui.sheets.TagManagerSheet
 import com.youxu.todo.ui.sheets.TaskEditorRequest
 import com.youxu.todo.ui.sheets.TaskEditorSheet
 import com.youxu.todo.ui.theme.AppDarkColorScheme
+import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.AppLightColorScheme
+import com.youxu.todo.ui.theme.AppMotion
 import com.youxu.todo.ui.theme.appBackgroundBrush
+import com.youxu.todo.ui.theme.appContentBackdrop
 import com.youxu.todo.ui.theme.isAppDark
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -127,13 +129,12 @@ fun YouxuApp(
         // 读取材质档位：无材质时不挂采样层，省掉整页离屏录制与采样开销
         val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
 
-        // 主页面内容采样层：录「背景 + 页面内容」，只给采样层之外的浮层玻璃使用。
-        // 半分辨率录制（recordScale = 0.5）可显著降低玻璃采样开销，玻璃本身会模糊，观感几乎无差别。
-        val backdrop = rememberLayerBackdrop(recordScale = 0.5f)
+        // 主页面内容采样层：统一由 AppGlass 创建（SoftGlass 半分辨率录制），只给采样层之外的浮层玻璃使用
+        val backdrop = AppGlass.rememberContentBackdrop()
         // 设置页独立的页面内容采样层，避免与仍在组合中的主页面共用同一录制目标
-        val settingsBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-        // 页面内联玻璃（分段控件、全部页标签按钮）的采样层：只录纯背景
-        val baseBackdrop = rememberLayerBackdrop()
+        val settingsBackdrop = AppGlass.rememberContentBackdrop()
+        // 页面内联玻璃（分段控件、搜索/标签/批量按钮）的采样层：只录纯背景
+        val baseBackdrop = AppGlass.rememberContentBackdrop(recordScale = 1f)
         val overlayBackdrop = overlayDialogBackdrop(backdrop)
 
         var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -177,9 +178,10 @@ fun YouxuApp(
         LaunchedEffect(tabSwitchCount) {
             if (tabSwitchCount > 0) {
                 tabEntrance.snapTo(0f)
+                // 使用 NexioUI 的 folmeSpring（临界阻尼、响应 0.30s），流畅且不回弹
                 tabEntrance.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 240, easing = OobeQuartOutSoftStartEasing),
+                    animationSpec = AppMotion.enter(),
                 )
                 // 动画结束后触发一次内容采样层重录，保证玻璃采样到的是最终画面
                 tabSettleEpoch++
@@ -343,22 +345,17 @@ fun YouxuApp(
                 }
                 .background(appBackgroundBrush()),
         ) {
-            CompositionLocalProvider(LocalOverlayDialogBackdrop provides overlayBackdrop) {
-                // 纯背景采样层：常驻页面内容下方，页面内联玻璃只采这层背景；
-                // 无材质时不挂录制层，仅保留纯色背景绘制
+            CompositionLocalProvider(
+                LocalOverlayDialogBackdrop provides overlayBackdrop,
+                // 无材质时通知 NexioUI 组件退化为实色 / 渐变遮罩，保持行为一致
+                LocalMaterialNoneEnabled provides NexioMaterial.isNone(),
+                LocalUseFakeProgressiveBlur provides false,
+            ) {
+                // 纯背景采样层：常驻页面内容下方，页面内联玻璃只采这层背景（无材质时不录制，仅保留纯色背景）
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (glassEffectsOn) {
-                                Modifier.layerBackdrop(
-                                    backdrop = baseBackdrop,
-                                    recordKey = isDark,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .appContentBackdrop(backdrop = baseBackdrop, recordKey = isDark),
                 ) {
                     Box(
                         modifier = Modifier
@@ -372,34 +369,37 @@ fun YouxuApp(
                         modifier = Modifier.fillMaxSize(),
                         containerColor = Color.Transparent,
                         topBar = {
-                            // 大标题上移到顶栏行内（与右侧设置按钮垂直居中对齐），关闭默认的下一行大标题，
-                            // 顶栏高度固定为 52dp，页面列表的 contentPadding 随之上移。
-                            CollapsibleTopAppBar(
-                                title = "",
-                                showLargeTitle = false,
-                                scrollBehavior = scrollBehavior,
-                                startAction = { _, _ ->
-                                    NexioText(
-                                        text = tabTitles.getOrElse(currentTab) { "今日" },
-                                        style = NexioTheme.textStyles.title1,
-                                        color = scheme.onSurface,
-                                        modifier = Modifier.padding(start = 12.dp),
-                                    )
-                                },
-                                endAction = { backdropAlpha, shadowAlpha ->
-                                    IconButton(
-                                        onClick = { openSettings() },
-                                        backdrop = backdrop,
-                                        icon = NexioIcons.Settings,
-                                        contentDescription = "设置",
-                                        modifier = Modifier.padding(end = 18.dp),
-                                        iconSize = 22.dp,
-                                        iconTint = scheme.onSurface,
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                },
-                            )
+                            // 所有页面顶栏统一经由 BlurredTopBar 开启 NexioUI 渐进模糊（SoftGlass 采样）
+                            BlurredTopBar(backdrop = backdrop) {
+                                // 大标题上移到顶栏行内（与右侧设置按钮垂直居中对齐），关闭默认的下一行大标题，
+                                // 顶栏高度固定为 52dp，页面列表的 contentPadding 随之上移。
+                                CollapsibleTopAppBar(
+                                    title = "",
+                                    showLargeTitle = false,
+                                    scrollBehavior = scrollBehavior,
+                                    startAction = { _, _ ->
+                                        NexioText(
+                                            text = tabTitles.getOrElse(currentTab) { "今日" },
+                                            style = NexioTheme.textStyles.title1,
+                                            color = scheme.onSurface,
+                                            modifier = Modifier.padding(start = 12.dp),
+                                        )
+                                    },
+                                    endAction = { backdropAlpha, shadowAlpha ->
+                                        IconButton(
+                                            onClick = { openSettings() },
+                                            backdrop = backdrop,
+                                            icon = NexioIcons.Settings,
+                                            contentDescription = "设置",
+                                            modifier = Modifier.padding(end = 18.dp),
+                                            iconSize = 22.dp,
+                                            iconTint = scheme.onSurface,
+                                            backdropAlpha = backdropAlpha,
+                                            shadowAlpha = shadowAlpha,
+                                        )
+                                    },
+                                )
+                            }
                         },
                         bottomBar = {
                             val barHeight = BottomBarDefaults.Height
@@ -480,18 +480,12 @@ fun YouxuApp(
                                         translationX = (1f - p) * 20.dp.toPx() * tabSlideDirection
                                     }
                                 }
-                                .then(
-                                    if (glassEffectsOn) {
-                                        Modifier.layerBackdrop(
-                                            backdrop = backdrop,
-                                            recordKey = listOf(
-                                                currentTab, pagerState.settledPage, isDark, data, tabSettleEpoch,
-                                            ),
-                                            mustRecord = { activeListState.isScrollInProgress },
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
+                                .appContentBackdrop(
+                                    backdrop = backdrop,
+                                    recordKey = listOf(
+                                        currentTab, pagerState.settledPage, isDark, data, tabSettleEpoch,
+                                    ),
+                                    mustRecord = { activeListState.isScrollInProgress },
                                 ),
                         ) {
                             Box(
@@ -513,6 +507,8 @@ fun YouxuApp(
                                         behavior = scrollBehavior,
                                         contentPadding = padding,
                                         backdrop = backdrop,
+                                        // 页面内联玻璃（分组按钮弹层取值 / 批量操作玻璃按钮）采纯背景层
+                                        inlineBackdrop = baseBackdrop,
                                         onEditTask = { task -> openTaskEditor(TaskEditorRequest(task = task)) },
                                         onEditHabit = { habit -> openHabitEditor(HabitEditorRequest(habit = habit)) },
                                     )
@@ -523,11 +519,11 @@ fun YouxuApp(
                                         listState = allListState,
                                         behavior = scrollBehavior,
                                         contentPadding = padding,
-                                        // 页面内联玻璃（分段控件 / 标签按钮）采纯背景层，避免采到包含它的内容层
+                                        // 页面内联玻璃（搜索 / 标签按钮、分段控件、批量操作栏）采纯背景层，避免采到包含它的内容层
                                         backdrop = baseBackdrop,
                                         selectedTag = selectedTag,
+                                        onSelectTag = { selectedTag = it },
                                         onOpenTagSheet = { tagSheetShow = true },
-                                        onClearTag = { selectedTag = null },
                                         onEditTask = { task -> openTaskEditor(TaskEditorRequest(task = task)) },
                                         onEditHabit = { habit -> openHabitEditor(HabitEditorRequest(habit = habit)) },
                                         onAddTask = { openTaskEditor(newTaskRequest(TaskKind.SIMPLE, null)) },
@@ -541,6 +537,7 @@ fun YouxuApp(
                                         behavior = scrollBehavior,
                                         contentPadding = padding,
                                         backdrop = backdrop,
+                                        inlineBackdrop = baseBackdrop,
                                         selectedDate = LocalDate.ofEpochDay(calendarEpochDay),
                                         onSelectDate = { date -> calendarEpochDay = date.toEpochDay() },
                                         onEditTask = { task -> openTaskEditor(TaskEditorRequest(task = task)) },
@@ -637,7 +634,6 @@ fun YouxuApp(
                         data = data,
                         repository = repository,
                         backdrop = settingsBackdrop,
-                        baseBackdrop = baseBackdrop,
                         onBack = { closeSettings() },
                         pendingPage = pendingSettingsPage,
                         onPendingPageHandled = { pendingSettingsPage = null },

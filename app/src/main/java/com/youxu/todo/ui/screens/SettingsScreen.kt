@@ -15,12 +15,11 @@ import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
-import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.diag.FeatureLogRecorder
+import com.youxu.todo.ui.theme.AppGlass
 
 /** 设置页内的页面：一级菜单 + 二级页面（含关于应用里的开源协议 / 隐私政策文档页）。 */
 enum class SettingsPage(val title: String) {
@@ -48,7 +47,6 @@ fun SettingsScreen(
     data: AppData,
     repository: TodoRepository,
     backdrop: LayerBackdrop,
-    baseBackdrop: GlassBackdrop,
     onBack: () -> Unit,
     pendingPage: SettingsPage? = null,
     onPendingPageHandled: () -> Unit = {},
@@ -60,13 +58,13 @@ fun SettingsScreen(
     val stack = remember(stackKey) { stackKey.split(',').filter { it.isNotBlank() } }
     val transition = rememberNavTransitionState(initialValue = if (stack.isNotEmpty()) 1f else 0f)
 
-    // 每层页面各自的内容采样层（半分辨率录制，玻璃本身会模糊，清晰度几乎无差别）
-    val personalizationBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-    val backupBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-    val updateBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-    val aboutBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-    val licenseBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
-    val privacyBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    // 每层页面各自的内容采样层（统一由 AppGlass 创建：SoftGlass 半分辨率录制）
+    val personalizationBackdrop = AppGlass.rememberContentBackdrop()
+    val backupBackdrop = AppGlass.rememberContentBackdrop()
+    val updateBackdrop = AppGlass.rememberContentBackdrop()
+    val aboutBackdrop = AppGlass.rememberContentBackdrop()
+    val licenseBackdrop = AppGlass.rememberContentBackdrop()
+    val privacyBackdrop = AppGlass.rememberContentBackdrop()
 
     fun push(target: SettingsPage) {
         if (target == SettingsPage.MAIN || stack.contains(target.name)) return
@@ -119,7 +117,6 @@ fun SettingsScreen(
                     data = data,
                     repository = repository,
                     backdrop = personalizationBackdrop,
-                    baseBackdrop = baseBackdrop,
                     onBack = { pop() },
                 )
 

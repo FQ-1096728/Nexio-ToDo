@@ -44,15 +44,15 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
-import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.switch.Switch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
+import com.youxu.todo.ui.components.TopBarBlurBand
+import com.youxu.todo.ui.theme.AppGlass
+import com.youxu.todo.ui.theme.appContentBackdrop
 
 /**
  * 底部弹窗标题栏左侧的玻璃关闭按钮。
@@ -116,7 +116,8 @@ fun SheetFormContent(
 ) {
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
     val density = LocalDensity.current
-    val editorBackdrop = rememberLayerBackdrop()
+    // 私有采样层统一由 AppGlass（SoftGlass）创建；表单内容模糊带采样它
+    val editorBackdrop = AppGlass.rememberContentBackdrop(recordScale = 1f)
     var contentTopPx by remember { mutableFloatStateOf(0f) }
     val actionBottomPx = actionBounds.bottomPx
     // 按钮底边到弹窗内容顶边的距离 + 30px；px → dp
@@ -137,16 +138,10 @@ fun SheetFormContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (glassEffectsOn) {
-                        Modifier.layerBackdrop(
-                            backdrop = editorBackdrop,
-                            recordKey = recordKey,
-                            mustRecord = { scroll.isScrollInProgress },
-                        )
-                    } else {
-                        Modifier
-                    },
+                .appContentBackdrop(
+                    backdrop = editorBackdrop,
+                    recordKey = recordKey,
+                    mustRecord = { scroll.isScrollInProgress },
                 ),
         ) {
             Column(
@@ -162,19 +157,18 @@ fun SheetFormContent(
             )
         }
         if (bandHeight > 0.dp) {
-            ProgressiveBlurTopBar(
+            // 统一经由 TopBarBlurBand（TopBarBlur.kt）调用 NexioUI ProgressiveBlurTopBar
+            TopBarBlurBand(
                 backdrop = editorBackdrop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(bandHeight)
                     .align(Alignment.TopCenter),
                 height = bandHeight,
+                tintIntensity = 0.2f,
                 tintColor = NexioTheme.colorScheme.surfaceContainer,
-                useFakeProgressiveBlur = false,
                 useGradientMask = !glassEffectsOn,
-            ) {
-                // 只绘制模糊带本身，表单与标题栏由外层负责
-            }
+            )
         }
     }
 }

@@ -155,8 +155,8 @@ internal fun AboutSettingsPage(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(66.dp)
-                                        .continuousBackground(AppLightColorScheme.background, 17.dp),
+                                        .size(78.dp)
+                                        .continuousBackground(AppLightColorScheme.background, 20.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Image(
@@ -164,7 +164,7 @@ internal fun AboutSettingsPage(
                                         contentDescription = null,
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(9.dp),
+                                            .padding(10.dp),
                                         contentScale = ContentScale.Fit,
                                     )
                                 }
@@ -419,7 +419,7 @@ private fun ThanksRow(entry: ThanksEntry, onClick: () -> Unit) {
             .fillMaxWidth()
             .continuousClip(18.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 60.dp, top = 10.dp, bottom = 10.dp, end = 14.dp),
+            .padding(start = 66.dp, top = 10.dp, bottom = 10.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

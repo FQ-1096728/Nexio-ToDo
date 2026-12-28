@@ -68,7 +68,9 @@ import com.youxu.todo.ui.components.HabitCard
 import com.youxu.todo.ui.components.LongTermCard
 import com.youxu.todo.ui.components.SectionHeader
 import com.youxu.todo.ui.components.StatTile
+import com.youxu.todo.ui.components.TaskBatchActionBar
 import com.youxu.todo.ui.components.TaskCard
+import com.youxu.todo.ui.components.rememberTaskBatchState
 import java.time.LocalDate
 
 /**
@@ -104,6 +106,7 @@ fun TodayScreen(
     behavior: SharedScrollBehavior,
     contentPadding: PaddingValues,
     backdrop: GlassBackdrop,
+    inlineBackdrop: GlassBackdrop,
     onEditTask: (Task) -> Unit,
     onEditHabit: (Habit) -> Unit,
 ) {
@@ -113,6 +116,8 @@ fun TodayScreen(
     var arrangeIndex by rememberSaveable { mutableIntStateOf(TodayArrange.SMART.ordinal) }
     val arrange = TodayArrange.entries[arrangeIndex.coerceIn(0, TodayArrange.entries.lastIndex)]
     val scheme = NexioTheme.colorScheme
+    // 本页任务批量编辑（长按任务卡片进入，操作栏按钮为玻璃材质）
+    val batch = rememberTaskBatchState()
 
     val activeSimple = data.tasks.filter { it.kind == TaskKind.SIMPLE && !it.completed && it.dueAt != null }
     val overdueTasks = activeSimple
@@ -135,7 +140,10 @@ fun TodayScreen(
             )
     }
     val nothingToday = todayTaskItems.isEmpty() && todayHabits.isEmpty() && longTerms.isEmpty()
+    // 本页可批量编辑的任务：今日任务（逾期 + 今天到期）+ 进行中的长期目标
+    val pageTaskIds = (todayTaskItems + longTerms).map { it.id }.distinct()
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -197,7 +205,11 @@ fun TodayScreen(
                                 today = today,
                                 now = now,
                                 onToggle = { repository.toggleTaskCompleted(task.id) },
-                                onClick = { onEditTask(task) },
+                                onEdit = { onEditTask(task) },
+                                batchMode = batch.active,
+                                batchSelected = batch.isSelected(task.id),
+                                onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                onSelectToggle = { batch.toggle(task.id) },
                             )
                         }
                     }
@@ -211,7 +223,11 @@ fun TodayScreen(
                                 today = today,
                                 now = now,
                                 onToggle = { repository.toggleTaskCompleted(task.id) },
-                                onClick = { onEditTask(task) },
+                                onEdit = { onEditTask(task) },
+                                batchMode = batch.active,
+                                batchSelected = batch.isSelected(task.id),
+                                onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                onSelectToggle = { batch.toggle(task.id) },
                             )
                         }
                     }
@@ -244,8 +260,12 @@ fun TodayScreen(
                                 task = task,
                                 today = today,
                                 onToggleMilestone = { milestoneId -> repository.toggleMilestone(task.id, milestoneId) },
-                                onClick = { onEditTask(task) },
+                                onEdit = { onEditTask(task) },
                                 onToggleCompleted = { repository.toggleLongTermCompleted(task.id) },
+                                batchMode = batch.active,
+                                batchSelected = batch.isSelected(task.id),
+                                onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                onSelectToggle = { batch.toggle(task.id) },
                             )
                         }
                     }
@@ -270,7 +290,11 @@ fun TodayScreen(
                                         today = today,
                                         now = now,
                                         onToggle = { repository.toggleTaskCompleted(task.id) },
-                                        onClick = { onEditTask(task) },
+                                        onEdit = { onEditTask(task) },
+                                        batchMode = batch.active,
+                                        batchSelected = batch.isSelected(task.id),
+                                        onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                        onSelectToggle = { batch.toggle(task.id) },
                                     )
                                 }
                             }
@@ -282,8 +306,12 @@ fun TodayScreen(
                                         onToggleMilestone = { milestoneId ->
                                             repository.toggleMilestone(task.id, milestoneId)
                                         },
-                                        onClick = { onEditTask(task) },
+                                        onEdit = { onEditTask(task) },
                                         onToggleCompleted = { repository.toggleLongTermCompleted(task.id) },
+                                        batchMode = batch.active,
+                                        batchSelected = batch.isSelected(task.id),
+                                        onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                        onSelectToggle = { batch.toggle(task.id) },
                                     )
                                 }
                             }
@@ -322,7 +350,11 @@ fun TodayScreen(
                                 today = today,
                                 now = now,
                                 onToggle = { repository.toggleTaskCompleted(task.id) },
-                                onClick = { onEditTask(task) },
+                                onEdit = { onEditTask(task) },
+                                batchMode = batch.active,
+                                batchSelected = batch.isSelected(task.id),
+                                onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                onSelectToggle = { batch.toggle(task.id) },
                             )
                         }
                     }
@@ -338,8 +370,12 @@ fun TodayScreen(
                                 task = task,
                                 today = today,
                                 onToggleMilestone = { milestoneId -> repository.toggleMilestone(task.id, milestoneId) },
-                                onClick = { onEditTask(task) },
+                                onEdit = { onEditTask(task) },
                                 onToggleCompleted = { repository.toggleLongTermCompleted(task.id) },
+                                batchMode = batch.active,
+                                batchSelected = batch.isSelected(task.id),
+                                onLongClick = { if (batch.active) batch.toggle(task.id) else batch.enterWith(task.id) },
+                                onSelectToggle = { batch.toggle(task.id) },
                             )
                         }
                     }
@@ -363,6 +399,25 @@ fun TodayScreen(
                 }
             }
         }
+        }
+        TaskBatchActionBar(
+            state = batch,
+            allTaskIds = pageTaskIds,
+            backdrop = inlineBackdrop,
+            onSetCompleted = { ids ->
+                repository.setTasksCompleted(ids, true)
+                batch.exit()
+            },
+            onDelete = { ids ->
+                repository.deleteTasks(ids)
+                batch.exit()
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 8.dp),
+        )
     }
 }
 
