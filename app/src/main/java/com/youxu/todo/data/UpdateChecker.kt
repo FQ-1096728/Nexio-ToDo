@@ -26,43 +26,51 @@ import javax.net.ssl.SSLException
 enum class UpdateSource(
     val key: String,
     val label: String,
+    /** 更新源选择芯片上的短标签。 */
+    val chip: String,
     val summary: String,
     val mirrorPrefix: String?,
 ) {
     AUTO(
         key = "auto",
-        label = "自动选择（推荐）",
-        summary = "优先 GitHub 官方源，连接失败时按顺序尝试国内镜像源",
+        label = "自动选择",
+        chip = "自动",
+        summary = "优先官方源，失败自动切换国内镜像",
         mirrorPrefix = null,
     ),
     GITHUB(
         key = "github",
         label = "GitHub 官方源",
-        summary = "直连 api.github.com 与 github.com，适合海外网络",
+        chip = "GitHub",
+        summary = "直连 GitHub，适合海外网络",
         mirrorPrefix = null,
     ),
     GH_PROXY(
         key = "gh_proxy",
-        label = "国内镜像 · gh-proxy 主站",
-        summary = "通过 gh-proxy.com 加速访问 GitHub API 与安装包下载",
+        label = "国内镜像 · gh-proxy",
+        chip = "gh-proxy",
+        summary = "gh-proxy.com 加速",
         mirrorPrefix = "https://gh-proxy.com/",
     ),
     GH_PROXY_V6(
         key = "gh_proxy_v6",
         label = "国内镜像 · gh-proxy v6",
-        summary = "通过 v6.gh-proxy.com 加速（IPv6 优先线路）",
+        chip = "gh-proxy v6",
+        summary = "v6.gh-proxy.com 加速",
         mirrorPrefix = "https://v6.gh-proxy.com/",
     ),
     GH_PROXY_HK(
         key = "gh_proxy_hk",
         label = "国内镜像 · gh-proxy 香港",
-        summary = "通过 hk.gh-proxy.com 加速（香港节点）",
+        chip = "gh-proxy 香港",
+        summary = "hk.gh-proxy.com 加速",
         mirrorPrefix = "https://hk.gh-proxy.com/",
     ),
     GH_PROXY_ORG(
         key = "gh_proxy_org",
         label = "国内镜像 · gh-proxy.org",
-        summary = "通过 gh-proxy.org 加速访问 GitHub API 与安装包下载",
+        chip = "gh-proxy.org",
+        summary = "gh-proxy.org 加速",
         mirrorPrefix = "https://gh-proxy.org/",
     );
 
@@ -95,7 +103,37 @@ data class UpdateCheckResult(
 )
 
 /** 仓库尚未发布任何 Release。 */
-class NoReleaseException : IOException("当前仓库还没有发布 Release，暂时没有可用的更新")
+class NoReleaseException : IOException("仓库尚未发布 Release")
+
+/** 更新日志条目（更新页展示）：版本、日期与变更要点。 */
+data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val changes: List<String>,
+)
+
+/** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
+val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        version = "v0.1.0-beta1229",
+        date = "2026-12-29",
+        changes = listOf(
+            "新增「软件更新」：更新源可选，支持 GitHub 与国内镜像",
+            "「关于应用」全新改版：项目仓库、更新日志、开源协议、隐私政策",
+            "设置页二级页面切换改用 NexioUI 导航栈动画",
+            "精简界面文字，优化底部导航切换流畅度",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.0-beta12283",
+        date = "2026-12-28",
+        changes = listOf(
+            "深色模式背景改为纯黑",
+            "三页签大标题上移并与设置按钮对齐",
+            "设置页新增应用个性化、备份与同步、关于应用",
+        ),
+    ),
+)
 
 /**
  * 软件更新检查：读取 GitHub Releases 的最新版本（owner/repo 固定为本项目仓库），
@@ -115,7 +153,14 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12283"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta1229"
+
+    /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
+    fun splitChangelog(notes: String): List<String> = notes.lineSequence()
+        .map { it.trim().trimStart('-', '*', '•', '#').trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("![") }
+        .take(12)
+        .toList()
 
     /** 按更新源检查最新版本；自动模式会依次尝试官方源与国内镜像。 */
     suspend fun check(context: Context, source: UpdateSource): UpdateCheckResult = withContext(Dispatchers.IO) {

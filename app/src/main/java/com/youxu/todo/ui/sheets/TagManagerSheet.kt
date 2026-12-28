@@ -76,7 +76,7 @@ fun TagManagerSheet(
         val name = cleanTagName(input)
         when {
             name.isEmpty() -> error = "请输入标签名称"
-            tags.any { it.equals(name, ignoreCase = true) } -> error = "标签「$name」已存在，可直接在上方选择"
+            tags.any { it.equals(name, ignoreCase = true) } -> error = "标签已存在"
             !onAddTag(name) -> error = "标签添加失败，请重试"
             else -> {
                 input = ""
@@ -112,13 +112,7 @@ fun TagManagerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EditorCard {
-                FieldLabel(text = "选择一个标签查看相关事项")
-                NexioText(
-                    text = "当前展示全部事项的标签视图。点击标签即可筛选「全部」页；预设标签不可删除，自定义标签删除后会从所有事项上移除。",
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                FieldLabel(text = "选择标签筛选全部页")
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -185,7 +179,7 @@ fun TagManagerSheet(
                         modifier = Modifier.weight(1f),
                         insideMargin = DpSize(12.dp, 10.dp),
                         cornerRadius = 14.dp,
-                        label = "标签名称（最多 $MAX_TAG_LENGTH 字）",
+                        label = "标签名称（≤$MAX_TAG_LENGTH 字）",
                         useLabelAsPlaceholder = true,
                         singleLine = true,
                         textStyle = NexioTheme.textStyles.body2,
@@ -208,7 +202,7 @@ fun TagManagerSheet(
                     )
                 } else {
                     NexioText(
-                        text = "共 ${tags.size} 个标签：预设 ${PresetTags.size} 个，自定义 ${(tags.size - PresetTags.size).coerceAtLeast(0)} 个。",
+                        text = "共 ${tags.size} 个标签",
                         style = NexioTheme.textStyles.footnote1,
                         color = scheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -223,7 +217,7 @@ fun TagManagerSheet(
     ConfirmDialog(
         show = pendingDelete != null,
         title = "删除自定义标签？",
-        summary = "删除后，所有事项上的「#${pendingDelete.orEmpty()}」标签也会一并移除，事项本身不受影响。",
+        summary = "「#${pendingDelete.orEmpty()}」将从所有事项上移除，事项本身不受影响。",
         confirmText = "删除",
         backdrop = holder.value ?: backdrop,
         onDismissRequest = { pendingDelete = null },

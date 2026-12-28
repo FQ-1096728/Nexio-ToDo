@@ -3,6 +3,7 @@ package com.youxu.todo.ui.screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,26 +22,26 @@ import com.youxu.todo.data.AppData
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.diag.FeatureLogRecorder
 
-/** 设置页内的页面：一级菜单 + 四个二级页面（应用个性化 / 备份与同步 / 软件更新 / 关于应用）。 */
+/** 设置页内的页面：一级菜单 + 二级页面（含关于应用里的开源协议 / 隐私政策文档页）。 */
 enum class SettingsPage(val title: String) {
     MAIN("设置"),
     PERSONALIZATION("应用个性化"),
     BACKUP("备份与同步"),
     UPDATE("软件更新"),
     ABOUT("关于应用"),
+    LICENSE("开源协议"),
+    PRIVACY("隐私政策"),
 }
 
 /**
  * 设置页：一级菜单（应用个性化 / 备份与同步 / 软件更新 / 关于应用 / 提醒与系统联动 / 数据管理），
- * 点击一级菜单进入对应二级页面。
+ * 点击一级菜单进入对应二级页面；关于应用中的开源协议、隐私政策再作为文档页推入。
  *
- * 二级页面切换动画直接复用 NexioUI 的 [NexioNavStack] + [MainLayerTransition]：
- * - 进入二级页：新页面从右侧滑入，一级菜单按 [NavTransitionConfig.Default] 的 24% 视差后退并叠遮罩；
- * - 返回：支持系统返回键 / 预测性返回手势，二级页跟随手势滑出后一级菜单回位；
- * - 一级菜单自身的返回由外层 [NexioNavStack]（App.kt 中的主页面 → 设置页）负责关闭设置页。
- *
- * 采样层：一级菜单沿用外层传入的 [backdrop]，四个二级页面各持有独立的 [rememberLayerBackdrop]，
- * 转场期间多层页面同时组合时互不共用采样目标；每层页面的顶栏返回按钮、底部按钮与弹层都在本层内容采样层之外。
+ * 页面切换动画复用 NexioUI 的 [NexioNavStack] + [MainLayerTransition]：
+ * - 进入：新页面从右侧滑入，下层页面按 [NavTransitionConfig.Default] 的 24% 视差后退并叠遮罩；
+ * - 返回：支持系统返回键 / 预测性返回手势，逐层弹回；
+ * - 采样层：每层页面各自持有独立的 [rememberLayerBackdrop]（半分辨率录制，降低玻璃采样开销），
+ *   转场期间多层页面同时组合时互不共用采样目标。
  */
 @Composable
 fun SettingsScreen(
@@ -49,60 +50,69 @@ fun SettingsScreen(
     backdrop: LayerBackdrop,
     baseBackdrop: GlassBackdrop,
     onBack: () -> Unit,
+    pendingPage: SettingsPage? = null,
+    onPendingPageHandled: () -> Unit = {},
 ) {
-    var subPageName by rememberSaveable { mutableStateOf<String?>(null) }
+    // 以逗号分隔的路由栈字符串保存，便于 rememberSaveable 直接持久化（例如语言切换重建 Activity 后仍停留在当前页）
+    var stackKey by rememberSaveable { mutableStateOf("") }
     var direction by remember { mutableStateOf(NavStackDirection.Push) }
     var lastPopped by remember { mutableStateOf<String?>(null) }
-    val subPage = subPageName?.let { name ->
-        SettingsPage.entries.firstOrNull { it.name == name && it != SettingsPage.MAIN }
-    }
-    val routes = if (subPage != null) listOf(subPage.name) else emptyList()
-    val transition = rememberNavTransitionState(initialValue = if (subPage != null) 1f else 0f)
+    val stack = remember(stackKey) { stackKey.split(',').filter { it.isNotBlank() } }
+    val transition = rememberNavTransitionState(initialValue = if (stack.isNotEmpty()) 1f else 0f)
 
-    // 每层页面各自的内容采样层：转场动画期间一级菜单与二级页面同时组合，不能共用同一个 LayerBackdrop
-    val personalizationBackdrop = rememberLayerBackdrop()
-    val backupBackdrop = rememberLayerBackdrop()
-    val updateBackdrop = rememberLayerBackdrop()
-    val aboutBackdrop = rememberLayerBackdrop()
+    // 每层页面各自的内容采样层（半分辨率录制，玻璃本身会模糊，清晰度几乎无差别）
+    val personalizationBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    val backupBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    val updateBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    val aboutBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    val licenseBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
+    val privacyBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
 
-    fun openPage(target: SettingsPage) {
-        if (target == SettingsPage.MAIN || subPage == target) return
+    fun push(target: SettingsPage) {
+        if (target == SettingsPage.MAIN || stack.contains(target.name)) return
         direction = NavStackDirection.Push
         lastPopped = null
-        subPageName = target.name
+        stackKey = (stack + target.name).joinToString(",")
         FeatureLogRecorder.log("设置页：${target.title}")
     }
 
-    fun closePage() {
-        val current = subPage ?: return
+    fun pop() {
+        if (stack.isEmpty()) return
         direction = NavStackDirection.Pop
-        lastPopped = current.name
-        subPageName = null
-        FeatureLogRecorder.log("设置页：返回设置")
+        lastPopped = stack.last()
+        stackKey = stack.dropLast(1).joinToString(",")
+        FeatureLogRecorder.log("设置页：返回")
+    }
+
+    LaunchedEffect(pendingPage) {
+        if (pendingPage != null && pendingPage != SettingsPage.MAIN) {
+            push(pendingPage)
+            onPendingPageHandled()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 一级菜单：随二级页推入向左视差后退，弹出时回到原位（与 NexioUI 导航栈同一节奏）
+        // 一级菜单：随二级页推入向左视差后退，全部弹出时回到原位
         MainLayerTransition(state = transition) {
             SettingsMainPage(
                 data = data,
                 repository = repository,
                 backdrop = backdrop,
-                onOpenPage = { target -> openPage(target) },
+                onOpenPage = { target -> push(target) },
                 onBack = onBack,
             )
         }
 
-        // 二级页面：NexioUI 页面栈推入 / 弹出动画（滑入 + 24% 视差 + 遮罩 + 预测性返回手势）
+        // 页面栈：NexioUI 推入 / 弹出动画（滑入 + 视差 + 遮罩 + 预测性返回手势）
         NexioNavStack(
-            routes = routes,
-            current = subPage?.name,
+            routes = stack,
+            current = stack.lastOrNull(),
             direction = direction,
             lastPopped = lastPopped,
             routeKey = { it },
             mainTransition = transition,
             config = NavTransitionConfig.Default,
-            onBack = { closePage() },
+            onBack = { pop() },
         ) { _, routeKey ->
             when (routeKey) {
                 SettingsPage.PERSONALIZATION.name -> PersonalizationSettingsPage(
@@ -110,28 +120,46 @@ fun SettingsScreen(
                     repository = repository,
                     backdrop = personalizationBackdrop,
                     baseBackdrop = baseBackdrop,
-                    onBack = { closePage() },
+                    onBack = { pop() },
                 )
 
                 SettingsPage.BACKUP.name -> BackupSettingsPage(
                     data = data,
                     repository = repository,
                     backdrop = backupBackdrop,
-                    onBack = { closePage() },
+                    onBack = { pop() },
                 )
 
                 SettingsPage.UPDATE.name -> UpdateSettingsPage(
                     data = data,
                     repository = repository,
                     backdrop = updateBackdrop,
-                    onBack = { closePage() },
+                    onBack = { pop() },
                 )
 
                 SettingsPage.ABOUT.name -> AboutSettingsPage(
                     data = data,
                     repository = repository,
                     backdrop = aboutBackdrop,
-                    onBack = { closePage() },
+                    onBack = { pop() },
+                    onOpenDocument = { target -> push(target) },
+                    onOpenUpdate = { push(SettingsPage.UPDATE) },
+                )
+
+                SettingsPage.LICENSE.name -> SettingsDocumentPage(
+                    title = "开源协议",
+                    subtitle = "Apache License 2.0",
+                    body = LICENSES_TEXT,
+                    backdrop = licenseBackdrop,
+                    onBack = { pop() },
+                )
+
+                SettingsPage.PRIVACY.name -> SettingsDocumentPage(
+                    title = "隐私政策",
+                    subtitle = "本机存储 · 无追踪",
+                    body = PRIVACY_TEXT,
+                    backdrop = privacyBackdrop,
+                    onBack = { pop() },
                 )
             }
         }

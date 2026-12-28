@@ -84,7 +84,7 @@ fun HabitEditorSheet(
         val name = cleanTagName(tagInput)
         when {
             name.isEmpty() -> tagError = "请输入标签名称"
-            availableTags.any { it.equals(name, ignoreCase = true) } -> tagError = "标签「$name」已存在，直接在上方选择即可"
+            availableTags.any { it.equals(name, ignoreCase = true) } -> tagError = "标签已存在"
             !onAddTag(name) -> tagError = "标签添加失败，请重试"
             else -> {
                 selectedTags = selectedTags + name
@@ -311,11 +311,7 @@ fun HabitEditorSheet(
             EditorCard {
                 EditorSwitchRow(
                     title = "打卡提醒",
-                    summary = if (reminderEnabled) {
-                        "计划日 $timeText 发送打卡提醒通知"
-                    } else {
-                        "开启后在计划日的设定时间提醒你打卡"
-                    },
+                    summary = if (reminderEnabled) "计划日 $timeText 提醒" else "到点提醒打卡",
                     checked = reminderEnabled,
                     onCheckedChange = { checked ->
                         reminderEnabled = checked
@@ -331,7 +327,7 @@ fun HabitEditorSheet(
                     )
                     EditorSwitchRow(
                         title = "同步到系统闹钟",
-                        summary = "保存后在系统「时钟」创建 $timeText 的闹钟，由系统时钟响铃（需设备带时钟应用）",
+                        summary = "写入系统时钟 $timeText 闹钟",
                         checked = linkSystemAlarm,
                         onCheckedChange = { linkSystemAlarm = it },
                     )
@@ -393,7 +389,7 @@ fun HabitEditorSheet(
     ConfirmDialog(
         show = showDeleteConfirm,
         title = "删除打卡习惯？",
-        summary = "删除后无法恢复，「${existing?.name.orEmpty()}」的打卡记录与提醒也会一并清除。",
+        summary = "删除后无法恢复，打卡记录与提醒将一并清除。",
         confirmText = "删除",
         backdrop = holder.value ?: backdrop,
         onDismissRequest = { showDeleteConfirm = false },

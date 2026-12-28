@@ -379,6 +379,9 @@ class TodoRepository private constructor(context: Context) {
             webDavAutoUpload = rawSettings?.webDavAutoUpload ?: false,
             lastBackupAt = rawSettings?.lastBackupAt ?: 0L,
             updateSourceKey = UpdateSource.fromKey(rawSettings?.updateSourceKey).key,
+            updateAutoCheck = rawSettings?.updateAutoCheck ?: true,
+            updateReminder = rawSettings?.updateReminder ?: true,
+            updateSkippedTag = rawSettings?.updateSkippedTag ?: "",
         )
         return AppData(tasks = tasks, habits = habits, tags = tags, settings = settings)
     }

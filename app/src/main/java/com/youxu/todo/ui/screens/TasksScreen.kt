@@ -227,8 +227,8 @@ fun TasksScreen(
                 text = if (!hasAnyData) {
                     "还没有任何事项"
                 } else {
-                    "共 $filteredTotal 项 · 待完成 $pendingCount · 已完成 $doneCount" +
-                        (selectedTag?.let { " · 标签 #$it" } ?: "")
+                    "待完成 $pendingCount · 已完成 $doneCount" +
+                        (selectedTag?.let { " · #$it" } ?: "")
                 },
                 style = NexioTheme.textStyles.footnote1,
                 color = scheme.onSurfaceVariantSummary,
@@ -240,8 +240,8 @@ fun TasksScreen(
                 item(key = "empty-all") {
                     EmptyStateCard(
                         icon = NexioIcons.Tasks,
-                        title = "还没有任何事项",
-                        summary = "把要做的事记下来：支持单次任务、长期目标与打卡习惯，还可以给事项加上标签。",
+                        title = "还没有事项",
+                        summary = "点击下方按钮新建",
                         action = {
                             Button(
                                 onClick = onAddTask,
@@ -270,8 +270,7 @@ fun TasksScreen(
                     EmptyStateCard(
                         icon = NexioIcons.Basic.Search,
                         title = "没有符合条件的事项",
-                        summary = "试试更换关键词、切换完成状态" +
-                            (if (selectedTag != null) "，或清除标签筛选。" else "。"),
+                        summary = "更换关键词、状态或标签",
                     )
                 }
             }
@@ -283,7 +282,7 @@ fun TasksScreen(
                         item(key = "header-${priority.name}") {
                             SectionHeader(
                                 title = "P${priority.ordinal} · ${priority.label}",
-                                summary = "${priority.desc} · 单次任务 ${tasks.size} 项",
+                                summary = "${tasks.size} 项",
                                 tint = if (priority == Priority.P0) scheme.error else scheme.onSurface,
                             )
                         }
@@ -303,7 +302,7 @@ fun TasksScreen(
                     item(key = "long-header") {
                         SectionHeader(
                             title = "长期目标",
-                            summary = "${sortedLongTerms.count { !it.completed }} 个进行中 · 共 ${sortedLongTerms.size} 个",
+                            summary = "${sortedLongTerms.count { !it.completed }} 进行中",
                         )
                     }
                     items(items = sortedLongTerms, key = { "long-${it.id}" }) { task ->
@@ -326,7 +325,7 @@ fun TasksScreen(
                         ) {
                             SectionHeader(
                                 title = "打卡习惯",
-                                summary = "共 ${sortedHabits.size} 个 · 今日已打卡 $checkedToday 个",
+                                summary = "今日 $checkedToday / ${sortedHabits.size}",
                                 modifier = Modifier.weight(1f),
                             )
                             FlatTextButton(

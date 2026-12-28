@@ -41,7 +41,7 @@ fun TagEditorCard(
         FieldLabel(text = "标签（可选，可多选）")
         if (availableTags.isEmpty()) {
             NexioText(
-                text = "还没有可用标签，可在下方添加自定义标签。",
+                text = "暂无标签",
                 style = NexioTheme.textStyles.footnote1,
                 color = scheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -75,7 +75,7 @@ fun TagEditorCard(
                 modifier = Modifier.weight(1f),
                 insideMargin = DpSize(12.dp, 10.dp),
                 cornerRadius = 14.dp,
-                label = "自定义标签（最多 $MAX_TAG_LENGTH 字）",
+                label = "新建标签（≤$MAX_TAG_LENGTH 字）",
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 textStyle = NexioTheme.textStyles.body2,
@@ -100,9 +100,9 @@ fun TagEditorCard(
         } else {
             NexioText(
                 text = if (selectedTags.isEmpty()) {
-                    "暂未选择标签，可在上方多选，或输入名称创建自定义标签。"
+                    "未选择标签"
                 } else {
-                    "已选 ${selectedTags.size} 个标签：" + selectedTags.joinToString("、") { "#$it" }
+                    "已选 ${selectedTags.size} 个：" + selectedTags.joinToString(" ") { "#$it" }
                 },
                 style = NexioTheme.textStyles.footnote1,
                 color = scheme.onSurfaceVariantSummary,

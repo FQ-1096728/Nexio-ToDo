@@ -292,9 +292,9 @@ fun CalendarScreen(
                         )
                         NexioText(
                             text = if (collapsed) {
-                                "已选 ${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 · 点此选日期 · 下拉展开"
+                                "已选 ${selectedDate.monthValue}月${selectedDate.dayOfMonth}日"
                             } else {
-                                "点此选年月日 · 上滑列表收起"
+                                "选择日期"
                             },
                             style = NexioTheme.textStyles.footnote2,
                             color = if (collapsed) scheme.primary else scheme.onSurfaceVariantSummary,
@@ -459,9 +459,9 @@ fun CalendarScreen(
                         DateUtils.weekdayLong(selectedDate.dayOfWeek.value) +
                         if (selectedDate == today) " · 今天" else "",
                     summary = if (dayTotal == 0) {
-                        "当天没有安排"
+                        null
                     } else {
-                        "单次任务 ${dayTasks.size} · 长期目标 ${dayLongTerms.size} · 打卡习惯 ${dayHabits.size}"
+                        "任务 ${dayTasks.size} · 目标 ${dayLongTerms.size} · 打卡 ${dayHabits.size}"
                     },
                 )
             }
@@ -470,7 +470,7 @@ fun CalendarScreen(
                     EmptyStateCard(
                         icon = NexioIcons.Weeks,
                         title = "这一天没有安排",
-                        summary = "可在右下角点 + 新建当天的任务，或点选其他日期查看日程。",
+                        summary = "点右下角 + 新建",
                     )
                 }
             }
@@ -507,7 +507,7 @@ fun CalendarScreen(
                     val checkedHabits = dayHabits.count { HabitStats.isChecked(it, selectedDate) }
                     SectionHeader(
                         title = "打卡习惯",
-                        summary = "计划 ${dayHabits.size} 个 · 已打卡 $checkedHabits 个",
+                        summary = "已打卡 $checkedHabits / ${dayHabits.size}",
                     )
                 }
                 items(items = dayHabits, key = { "day-habit-${it.id}" }) { habit ->
@@ -627,11 +627,7 @@ private fun CalendarHabitCard(
             )
             Spacer(Modifier.size(6.dp))
             NexioText(
-                text = if (checked) {
-                    "${date.monthValue}月${date.dayOfMonth}日已打卡"
-                } else {
-                    "${date.monthValue}月${date.dayOfMonth}日打卡"
-                },
+                text = if (checked) "已打卡" else "打卡",
                 style = NexioTheme.textStyles.button,
                 color = LocalContentColor.current,
             )

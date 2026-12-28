@@ -38,7 +38,7 @@ object WebDavClient {
         ensureDirectory(settings)
         val code = request("OPTIONS", dirUrl(settings), settings).first
         if (code in 200..299) {
-            "连接成功，远程目录可用"
+            "连接成功"
         } else {
             throw httpError(code, "测试连接")
         }

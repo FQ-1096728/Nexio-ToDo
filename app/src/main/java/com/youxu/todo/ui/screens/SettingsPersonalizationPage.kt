@@ -111,10 +111,7 @@ internal fun PersonalizationSettingsPage(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
             item(key = "theme-header") {
-                SectionHeader(
-                    title = "主题模式",
-                    summary = "浅色模式使用纯白背景，深色模式使用纯黑背景；点击下方方框选择外观，设置立即生效并自动保存",
-                )
+                SectionHeader(title = "主题模式")
             }
             item(key = "theme-card") {
                 SettingsCard {
@@ -143,8 +140,7 @@ internal fun PersonalizationSettingsPage(
                             )
                         }
                         NexioText(
-                            text = "点击方框即可切换为对应的手动外观；当前：${settings.themeMode.label}" +
-                                if (followSystem) "（系统当前为${if (systemDark) "深色" else "浅色"}）" else "",
+                            text = "当前：${settings.themeMode.label}" + if (followSystem) "（${if (systemDark) "深色" else "浅色"}）" else "",
                             style = NexioTheme.textStyles.footnote1,
                             color = scheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 10.dp, start = 2.dp),
@@ -157,11 +153,7 @@ internal fun PersonalizationSettingsPage(
                             if (follow) applyTheme(ThemeMode.SYSTEM) else applyTheme(activeManual)
                         },
                         title = "跟随系统",
-                        summary = if (followSystem) {
-                            "已开启：应用外观随系统浅色 / 深色模式自动切换"
-                        } else {
-                            "已关闭：应用固定为${activeManual.label}外观，开启后随系统自动切换"
-                        },
+                        summary = if (followSystem) "随系统深浅色自动切换" else "固定为${activeManual.label}外观",
                         startAction = { SettingIcon(NexioIcons.Background, scheme.primary) },
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     )
@@ -169,10 +161,7 @@ internal fun PersonalizationSettingsPage(
             }
 
             item(key = "glass-header") {
-                SectionHeader(
-                    title = "玻璃材质",
-                    summary = "控制顶栏按钮、底栏、分段控件与弹层的玻璃采样效果；玻璃材质导致闪退时下次启动会自动切回「关闭」",
-                )
+                SectionHeader(title = "玻璃材质")
             }
             item(key = "glass-card") {
                 SettingsCard {
@@ -191,7 +180,6 @@ internal fun PersonalizationSettingsPage(
                                     CrashDiagnostics.noteMaterialSelected(context, key)
                                     FeatureLogRecorder.log("玻璃材质切换为：${materialLevelLabels.getOrElse(index) { key }}")
                                     repository.updateSettings(repository.data.value.settings.copy(materialLevel = key))
-                                    toast(context, "玻璃材质已切换为「${materialLevelLabels.getOrElse(index) { key }}」")
                                 },
                                 backdrop = baseBackdrop,
                                 modifier = Modifier
@@ -203,17 +191,6 @@ internal fun PersonalizationSettingsPage(
                 }
             }
 
-            item(key = "footer") {
-                NexioText(
-                    text = "主题与玻璃材质仅保存在本机，不会上传到任何服务器",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 4.dp),
-                )
-            }
             }
         }
     }
@@ -277,7 +254,7 @@ private fun ThemePreviewCard(
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NexioText(
-                        text = if (dark) "纯黑背景" else "纯白背景",
+                        text = if (dark) "纯黑" else "纯白",
                         style = NexioTheme.textStyles.footnote2,
                         color = previewColors.onSurfaceVariantSummary,
                     )

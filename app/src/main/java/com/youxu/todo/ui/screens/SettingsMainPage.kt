@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,12 +28,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.haooz.nexioui.arrowpreference.ArrowPreference
-import com.haooz.nexioui.basiccomponent.BasicComponent
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Alarm
-import com.haooz.nexioui.icon.extended.Backup
 import com.haooz.nexioui.icon.extended.Clear
+import com.haooz.nexioui.icon.extended.CloudFill
 import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.icon.extended.Info
 import com.haooz.nexioui.icon.extended.Theme
@@ -48,7 +45,6 @@ import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.data.UpdateSource
-import com.youxu.todo.data.WebDavClient
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.reminder.ReminderNotifications
 import com.youxu.todo.reminder.ReminderScheduler
@@ -59,10 +55,9 @@ import com.youxu.todo.ui.sheets.ConfirmDialog
 internal enum class SettingsDialog { ClearCompleted, ClearAll }
 
 /**
- * 设置一级菜单：
- * - 应用个性化 / 备份与同步 / 软件更新 / 关于应用四个一级入口（点击进入各自二级页面）；
- * - 提醒与系统联动（通知、精确闹钟、系统闹钟联动说明）；
- * - 数据管理（清除已完成、清空全部数据）。
+ * 设置一级菜单（参考 Nexio Schedule 的分组列表与菜单图标）：
+ * 应用（应用个性化 / 备份与同步 / 软件更新 / 关于应用）、提醒、数据管理。
+ * 每个条目使用 28dp 彩色圆角图标底座 + 标题 + 简短摘要/状态 + 右侧箭头或标签。
  */
 @Composable
 internal fun SettingsMainPage(
@@ -106,12 +101,12 @@ internal fun SettingsMainPage(
     val completedCount = data.tasks.count { it.completed }
     val clearCompletedDialog = dialog == SettingsDialog.ClearCompleted
     val clearAllDialog = dialog == SettingsDialog.ClearAll
+    val updateSource = UpdateSource.fromKey(settings.updateSourceKey)
 
     SettingsPageScaffold(
         title = "设置",
         backdrop = backdrop,
         onBack = onBack,
-        backContentDescription = "返回",
     ) { padding, behavior, layoutDirection ->
         Box(modifier = Modifier.fillMaxSize()) {
             SettingsPageLayer(
@@ -128,159 +123,132 @@ internal fun SettingsMainPage(
                     contentPadding = settingsContentPadding(padding, layoutDirection),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // ── 一级菜单 ─────────────────────────────────────────────
+                    // ── 应用 ─────────────────────────────────────────────
                     item(key = "menu-header") {
-                        SectionHeader(title = "应用", summary = "个性化外观、备份同步、软件更新与应用信息")
+                        SectionHeader(title = "应用")
                     }
                     item(key = "menu-card") {
                         SettingsCard {
-                            ArrowPreference(
+                            SettingsEntryRow(
                                 title = "应用个性化",
-                                summary = "主题模式（浅色 / 深色预览、跟随系统）与玻璃材质",
-                                startAction = { SettingIcon(NexioIcons.Theme, scheme.primary) },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                summary = "主题与玻璃材质",
+                                icon = NexioIcons.Theme,
                                 onClick = { onOpenPage(SettingsPage.PERSONALIZATION) },
                             )
                             SettingsDivider()
-                            ArrowPreference(
+                            SettingsEntryRow(
                                 title = "备份与同步",
-                                summary = backupMenuSummary(settings.webDavUrl),
-                                startAction = { SettingIcon(NexioIcons.Backup, scheme.primary) },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                summary = if (settings.webDavUrl.isBlank()) "本地备份与 WebDAV" else "WebDAV 已配置",
+                                icon = NexioIcons.CloudFill,
                                 onClick = { onOpenPage(SettingsPage.BACKUP) },
                             )
                             SettingsDivider()
-                            ArrowPreference(
+                            SettingsEntryRow(
                                 title = "软件更新",
-                                summary = "当前 $APP_VERSION · 更新源：${UpdateSource.fromKey(settings.updateSourceKey).label}",
-                                startAction = { SettingIcon(NexioIcons.Update, scheme.primary) },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                summary = "$APP_VERSION · ${updateSource.chip}",
+                                icon = NexioIcons.Update,
+                                iconTint = scheme.error,
                                 onClick = { onOpenPage(SettingsPage.UPDATE) },
                             )
                             SettingsDivider()
-                            ArrowPreference(
+                            SettingsEntryRow(
                                 title = "关于应用",
-                                summary = "应用语言、特别致谢、项目仓库、开源协议、隐私政策与功能日志",
-                                startAction = { SettingIcon(NexioIcons.Info, scheme.primary) },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                summary = "开源 · 隐私 · 致谢",
+                                icon = NexioIcons.Info,
                                 onClick = { onOpenPage(SettingsPage.ABOUT) },
                             )
                         }
                     }
 
-                    // ── 提醒与系统联动 ────────────────────────────────────────
+                    // ── 提醒 ─────────────────────────────────────────────
                     item(key = "reminder-header") {
-                        SectionHeader(title = "提醒与系统联动", summary = "到点通知、精确闹钟与系统时钟写入")
+                        SectionHeader(title = "提醒")
                     }
                     item(key = "reminder-card") {
                         SettingsCard {
-                            BasicComponent(
+                            SettingsEntryRow(
                                 title = "通知权限",
-                                summary = if (notificationGranted) {
-                                    "已允许：任务到点提醒与打卡提醒会以通知形式弹出，点击可前往系统通知设置"
-                                } else {
-                                    "未允许：到点提醒无法弹出，点击开启通知权限"
-                                },
-                                startAction = {
-                                    SettingIcon(
-                                        icon = NexioIcons.Alarm,
-                                        tint = if (notificationGranted) scheme.primary else scheme.error,
-                                    )
-                                },
-                                endActions = {
+                                summary = if (notificationGranted) "已开启" else "未开启，点击开启",
+                                icon = NexioIcons.Alarm,
+                                iconTint = if (notificationGranted) scheme.primary else scheme.error,
+                                onClick = { requestNotificationPermission() },
+                                trailingIcon = null,
+                                trailing = {
                                     TagChip(
                                         text = if (notificationGranted) "已开启" else "去开启",
                                         color = if (notificationGranted) scheme.primary else scheme.error,
                                     )
                                 },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                onClick = { requestNotificationPermission() },
                             )
                             SettingsDivider()
-                            BasicComponent(
+                            SettingsEntryRow(
                                 title = "精确闹钟权限",
-                                summary = if (exactAlarmAllowed) {
-                                    "已允许：提醒会在设定时刻准点触发"
-                                } else {
-                                    "未允许：提醒可能延迟几分钟，点击开启「闹钟和提醒」权限"
-                                },
-                                startAction = {
-                                    SettingIcon(
-                                        icon = NexioIcons.Timer,
-                                        tint = if (exactAlarmAllowed) scheme.primary else scheme.error,
-                                    )
-                                },
-                                endActions = {
+                                summary = if (exactAlarmAllowed) "已开启" else "未开启，提醒可能延迟",
+                                icon = NexioIcons.Timer,
+                                iconTint = if (exactAlarmAllowed) scheme.primary else scheme.error,
+                                onClick = if (exactAlarmAllowed) null else ({ openExactAlarmSettings(context) }),
+                                trailingIcon = null,
+                                trailing = {
                                     TagChip(
                                         text = if (exactAlarmAllowed) "已开启" else "去开启",
                                         color = if (exactAlarmAllowed) scheme.primary else scheme.error,
                                     )
                                 },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                onClick = if (exactAlarmAllowed) null else ({ openExactAlarmSettings(context) }),
                             )
                             SettingsDivider()
-                            BasicComponent(
+                            SettingsEntryRow(
                                 title = "联动系统闹钟",
-                                summary = "新建或编辑任务 / 打卡习惯时打开「同步到系统闹钟」，保存后会把同一时刻的闹钟写入系统「时钟」，由系统时钟负责响铃；设备上没有时钟应用时不会创建。",
-                                startAction = { SettingIcon(NexioIcons.WorldClock, scheme.primary) },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                summary = "保存时可写入系统时钟",
+                                icon = NexioIcons.WorldClock,
                             )
                         }
                     }
 
-                    // ── 数据管理 ─────────────────────────────────────────────
+                    // ── 数据 ─────────────────────────────────────────────
                     item(key = "data-header") {
-                        SectionHeader(title = "数据管理", summary = "所有数据仅保存在本机，可在「备份与同步」中导出或恢复")
+                        SectionHeader(title = "数据")
                     }
                     item(key = "data-card") {
                         SettingsCard {
-                            BasicComponent(
+                            SettingsEntryRow(
                                 title = "清除已完成任务",
-                                summary = if (completedCount > 0) {
-                                    "移除 $completedCount 项已完成的任务或长期目标，进行中的内容不受影响"
-                                } else {
-                                    "目前没有已完成的任务"
-                                },
-                                startAction = {
-                                    SettingIcon(
-                                        icon = NexioIcons.Clear,
-                                        tint = if (completedCount > 0) scheme.primary else scheme.onSurfaceVariantSummary,
-                                    )
-                                },
-                                endActions = {
+                                summary = if (completedCount > 0) "$completedCount 项" else "暂无已完成",
+                                icon = NexioIcons.Clear,
+                                iconTint = if (completedCount > 0) scheme.primary else scheme.onSurfaceVariantSummary,
+                                enabled = completedCount > 0,
+                                onClick = if (completedCount > 0) ({ dialog = SettingsDialog.ClearCompleted }) else null,
+                                trailingIcon = null,
+                                trailing = {
                                     TagChip(
                                         text = "清除",
                                         color = if (completedCount > 0) scheme.primary else scheme.onSurfaceVariantSummary,
                                     )
                                 },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                onClick = if (completedCount > 0) ({ dialog = SettingsDialog.ClearCompleted }) else null,
-                                enabled = completedCount > 0,
                             )
                             SettingsDivider()
-                            BasicComponent(
+                            SettingsEntryRow(
                                 title = "清空全部数据",
-                                summary = "删除全部 ${data.tasks.size} 项任务 / 长期目标与 ${data.habits.size} 个打卡习惯，并取消全部提醒；主题、备份与同步设置会保留",
-                                startAction = { SettingIcon(NexioIcons.Delete, scheme.error) },
-                                endActions = {
+                                summary = "不可恢复",
+                                icon = NexioIcons.Delete,
+                                iconTint = scheme.error,
+                                onClick = { dialog = SettingsDialog.ClearAll },
+                                trailingIcon = null,
+                                trailing = {
                                     TagChip(text = "清空", color = scheme.error)
                                 },
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                onClick = { dialog = SettingsDialog.ClearAll },
                             )
                         }
                     }
 
                     item(key = "footer") {
                         NexioText(
-                            text = "Nexio待办 · 基于 Kotlin、Jetpack Compose 与 NexioUI 构建",
+                            text = "Nexio待办 $APP_VERSION",
                             style = NexioTheme.textStyles.footnote2,
                             color = scheme.onSurfaceVariantSummary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp, bottom = 4.dp),
+                                .padding(top = 6.dp, bottom = 4.dp),
                         )
                     }
                 }
@@ -289,7 +257,7 @@ internal fun SettingsMainPage(
             ConfirmDialog(
                 show = clearCompletedDialog,
                 title = "清除已完成任务？",
-                summary = "将移除 $completedCount 项已完成的任务与长期目标，进行中的内容不受影响。此操作无法恢复。",
+                summary = "将移除 $completedCount 项已完成内容，无法恢复。",
                 confirmText = "清除",
                 backdrop = backdrop,
                 onDismissRequest = { dialog = null },
@@ -302,7 +270,7 @@ internal fun SettingsMainPage(
             ConfirmDialog(
                 show = clearAllDialog,
                 title = "清空全部数据？",
-                summary = "将删除全部任务、长期目标与打卡习惯，并取消所有提醒；主题、备份与同步设置会保留。此操作无法恢复。",
+                summary = "将删除全部任务与打卡习惯并取消提醒，设置会保留。无法恢复。",
                 confirmText = "清空",
                 backdrop = backdrop,
                 onDismissRequest = { dialog = null },
@@ -315,13 +283,6 @@ internal fun SettingsMainPage(
         }
     }
 }
-
-private fun backupMenuSummary(webDavUrl: String): String =
-    if (webDavUrl.isBlank()) {
-        "JSON 导入导出、备份文件夹、立即备份与 WebDAV 云同步"
-    } else {
-        "本地备份与恢复 · 已配置 WebDAV：$webDavUrl"
-    }
 
 private fun openNotificationSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {

@@ -90,7 +90,7 @@ fun HabitsScreen(
                 EmptyStateCard(
                     icon = NexioIcons.Stopwatch,
                     title = "还没有打卡习惯",
-                    summary = "建立一个小习惯，设定提醒时间与重复日，每天点一下「今日打卡」坚持下去。",
+                    summary = "设定提醒与重复日，每天打卡",
                     action = {
                         Button(
                             onClick = onAddHabit,
@@ -116,7 +116,7 @@ fun HabitsScreen(
             item(key = "habit-list-header") {
                 SectionHeader(
                     title = "我的习惯",
-                    summary = "共 ${habits.size} 个 · 点击今天之前的日期格可以补打卡",
+                    summary = "${habits.size} 个",
                 )
             }
             items(items = habits, key = { "habit-${it.id}" }) { habit ->

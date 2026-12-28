@@ -123,7 +123,7 @@ fun TaskEditorSheet(
         val name = cleanTagName(tagInput)
         when {
             name.isEmpty() -> tagError = "请输入标签名称"
-            availableTags.any { it.equals(name, ignoreCase = true) } -> tagError = "标签「$name」已存在，直接在上方选择即可"
+            availableTags.any { it.equals(name, ignoreCase = true) } -> tagError = "标签已存在"
             !onAddTag(name) -> tagError = "标签添加失败，请重试"
             else -> {
                 selectedTags = selectedTags + name
@@ -483,11 +483,7 @@ fun TaskEditorSheet(
                 EditorCard {
                     EditorSwitchRow(
                         title = "打卡提醒",
-                        summary = if (alarmEnabled) {
-                            "计划日 $timeText 发送打卡提醒通知"
-                        } else {
-                            "开启后在计划日的设定时间提醒你打卡"
-                        },
+                        summary = if (alarmEnabled) "计划日 $timeText 提醒" else "到点提醒打卡",
                         checked = alarmEnabled,
                         onCheckedChange = { checked ->
                             alarmEnabled = checked
@@ -503,7 +499,7 @@ fun TaskEditorSheet(
                         )
                         EditorSwitchRow(
                             title = "同步到系统闹钟",
-                            summary = "保存后在系统「时钟」创建 $timeText 的闹钟，由系统时钟响铃（需设备带时钟应用）",
+                            summary = "写入系统时钟 $timeText 闹钟",
                             checked = linkSystemAlarm,
                             onCheckedChange = { linkSystemAlarm = it },
                         )
@@ -549,11 +545,7 @@ fun TaskEditorSheet(
                     if (!isLongTerm) {
                         EditorSwitchRow(
                             title = "精确到时间",
-                            summary = if (hasTime) {
-                                "按具体时刻 ${DateUtils.formatTime(hour, minute)} 判断逾期并提醒"
-                            } else {
-                                "只按日期管理，不显示具体时刻"
-                            },
+                            summary = if (hasTime) "按 ${DateUtils.formatTime(hour, minute)} 判断逾期" else "仅按日期管理",
                             checked = hasTime,
                             onCheckedChange = { checked ->
                                 hasTime = checked
@@ -573,10 +565,9 @@ fun TaskEditorSheet(
                     EditorSwitchRow(
                         title = if (isLongTerm) "截止日提醒" else "到点提醒",
                         summary = when {
-                            dueDate == null -> "先设置截止${if (isLongTerm) "日期" else "时间"}才能开启提醒"
-                            isLongTerm -> "截止日当天 09:00 发送提醒通知"
-                            hasTime -> "到点（${DateUtils.formatTime(hour, minute)}）发送提醒通知"
-                            else -> "截止日当天 09:00 发送提醒通知"
+                            dueDate == null -> "先设置截止${if (isLongTerm) "日期" else "时间"}"
+                            isLongTerm || !hasTime -> "截止日 09:00 提醒"
+                            else -> "到点 ${DateUtils.formatTime(hour, minute)} 提醒"
                         },
                         checked = alarmEnabled && dueDate != null,
                         onCheckedChange = { checked ->
@@ -589,9 +580,10 @@ fun TaskEditorSheet(
                     if (!isLongTerm && hasTime) {
                         EditorSwitchRow(
                             title = "同步到系统闹钟",
-                            summary = when {
-                                !alarmEnabled -> "先打开「到点提醒」，保存后才会在系统「时钟」里创建同一时刻的闹钟"
-                                else -> "保存后在系统「时钟」创建 ${DateUtils.formatTime(hour, minute)} 的闹钟，由系统时钟响铃（需设备带时钟应用）"
+                            summary = if (!alarmEnabled) {
+                                "先开启到点提醒"
+                            } else {
+                                "写入系统时钟 ${DateUtils.formatTime(hour, minute)} 闹钟"
                             },
                             checked = linkSystemAlarm && alarmEnabled,
                             onCheckedChange = { linkSystemAlarm = it },
@@ -627,7 +619,7 @@ fun TaskEditorSheet(
                     }
                     if (milestones.isEmpty()) {
                         NexioText(
-                            text = "把长期目标拆成几个可勾选的小步骤，每次完成一项都会累计到目标进度。",
+                            text = "拆成小步骤，勾选即累计进度",
                             style = NexioTheme.textStyles.footnote1,
                             color = scheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -751,7 +743,7 @@ fun TaskEditorSheet(
     ConfirmDialog(
         show = showDeleteConfirm,
         title = "删除${if (existing?.isLongTerm == true) "长期目标" else "任务"}？",
-        summary = "删除后无法恢复，「${existing?.title.orEmpty()}」的到点提醒也会一并取消。",
+        summary = "删除后无法恢复，相关提醒也会取消。",
         confirmText = "删除",
         backdrop = holder.value ?: backdrop,
         onDismissRequest = { showDeleteConfirm = false },

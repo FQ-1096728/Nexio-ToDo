@@ -2,6 +2,8 @@ package com.youxu.todo.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,8 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarDefaults
@@ -65,12 +70,17 @@ import com.youxu.todo.data.Habit
 import com.youxu.todo.data.Task
 import com.youxu.todo.data.TaskKind
 import com.youxu.todo.data.TodoRepository
+import com.youxu.todo.data.UpdateCheckResult
+import com.youxu.todo.data.UpdateChecker
+import com.youxu.todo.data.UpdateSource
 import com.youxu.todo.diag.CrashDiagnostics
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.diag.StartupNotice
 import com.youxu.todo.reminder.ReminderScheduler
 import com.youxu.todo.ui.components.StartupNoticeDialog
+import com.youxu.todo.ui.components.UpdateFoundDialog
 import com.youxu.todo.ui.screens.CalendarScreen
+import com.youxu.todo.ui.screens.SettingsPage
 import com.youxu.todo.ui.screens.SettingsScreen
 import com.youxu.todo.ui.screens.TasksScreen
 import com.youxu.todo.ui.screens.TodayScreen
@@ -117,10 +127,11 @@ fun YouxuApp(
         // 读取材质档位：无材质时不挂采样层，省掉整页离屏录制与采样开销
         val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
 
-        // 主页面内容采样层：录「背景 + 页面内容」，只给采样层之外的浮层玻璃使用
-        val backdrop = rememberLayerBackdrop()
+        // 主页面内容采样层：录「背景 + 页面内容」，只给采样层之外的浮层玻璃使用。
+        // 半分辨率录制（recordScale = 0.5）可显著降低玻璃采样开销，玻璃本身会模糊，观感几乎无差别。
+        val backdrop = rememberLayerBackdrop(recordScale = 0.5f)
         // 设置页独立的页面内容采样层，避免与仍在组合中的主页面共用同一录制目标
-        val settingsBackdrop = rememberLayerBackdrop()
+        val settingsBackdrop = rememberLayerBackdrop(recordScale = 0.5f)
         // 页面内联玻璃（分段控件、全部页标签按钮）的采样层：只录纯背景
         val baseBackdrop = rememberLayerBackdrop()
         val overlayBackdrop = overlayDialogBackdrop(backdrop)
@@ -128,6 +139,8 @@ fun YouxuApp(
         var showSettings by rememberSaveable { mutableStateOf(false) }
         var settingsDirection by remember { mutableStateOf(NavStackDirection.Push) }
         var lastPoppedSettings by remember { mutableStateOf<String?>(null) }
+        // 从「发现新版本」弹窗点「前往更新」时，设置页打开后直接进入「软件更新」
+        var pendingSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
         val mainTransition = rememberNavTransitionState(initialValue = if (showSettings) 1f else 0f)
         val settingsRoutes = if (showSettings) listOf(SETTINGS_ROUTE) else emptyList()
 
@@ -139,11 +152,55 @@ fun YouxuApp(
             )
         }
         val tabTitles = remember { listOf("今日", "全部", "日历") }
-        // 三页签共用 HorizontalPager：支持左右滑动切换，也可由底栏 / 标签弹窗调用 animateScrollToPage。
+        // 三页签共用 HorizontalPager：左右滑动由手势驱动；底栏 / 标签弹窗点击直接切页并播放轻量入场动画。
         // targetPage 在程序化切换时立即指向目标页，滑动时在越过翻页阈值后跟随，用于顶栏标题与底栏选中态。
         val pagerState = rememberPagerState(pageCount = { tabs.size })
         val currentTab = pagerState.targetPage
         val scope = rememberCoroutineScope()
+
+        // 底栏切换动画：直接 scrollToPage 跳页（不经过中间页、不做逐帧整页录制），
+        // 再用 NexioUI 缓动对内容层做 240ms 的淡入 + 轻微横向位移，GPU 变换开销极低。
+        val tabEntrance = remember { Animatable(1f) }
+        var tabSwitchCount by remember { mutableIntStateOf(0) }
+        var tabSlideDirection by remember { mutableIntStateOf(1) }
+        var tabSettleEpoch by remember { mutableIntStateOf(0) }
+
+        fun selectTab(index: Int) {
+            if (index !in tabs.indices) return
+            val from = pagerState.targetPage
+            if (index == from && !pagerState.isScrollInProgress) return
+            tabSlideDirection = if (index > from) 1 else -1
+            scope.launch { pagerState.scrollToPage(index) }
+            tabSwitchCount++
+        }
+
+        LaunchedEffect(tabSwitchCount) {
+            if (tabSwitchCount > 0) {
+                tabEntrance.snapTo(0f)
+                tabEntrance.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 240, easing = OobeQuartOutSoftStartEasing),
+                )
+                // 动画结束后触发一次内容采样层重录，保证玻璃采样到的是最终画面
+                tabSettleEpoch++
+            }
+        }
+
+        // 启动时自动检查更新（受「自动检查更新」「更新提醒」设置控制；仅当发现新版本且未被忽略时弹窗）
+        var updatePrompt by remember { mutableStateOf<UpdateCheckResult?>(null) }
+        LaunchedEffect(Unit) {
+            val settings = repository.data.value.settings
+            if (!settings.updateAutoCheck) return@LaunchedEffect
+            val res = runCatching {
+                UpdateChecker.check(context, UpdateSource.fromKey(settings.updateSourceKey))
+            }.getOrNull()
+            val latest = repository.data.value.settings
+            if (res != null && res.hasUpdate && latest.updateAutoCheck && latest.updateReminder &&
+                res.info.tagName != latest.updateSkippedTag
+            ) {
+                updatePrompt = res
+            }
+        }
 
         var taskEditorShow by remember { mutableStateOf(false) }
         var taskEditorRequest by remember { mutableStateOf(TaskEditorRequest()) }
@@ -385,11 +442,9 @@ fun YouxuApp(
                                                 BottomBar(
                                                     items = tabs,
                                                     selectedIndex = currentTab,
-                                                    // 回调内不比较 currentTab：BottomBar 的手势 pointerInput 会长期持有首次传入的 onSelect，
-                                                    // 若引用旧的选中页签，切过一次后点其他页签会被误判为已选中而不滚动。
-                                                    onSelect = { index ->
-                                                        scope.launch { pagerState.animateScrollToPage(index) }
-                                                    },
+                                                    // 回调内只读取 pagerState 的实时目标页：BottomBar 的手势 pointerInput 会长期持有首次传入的
+                                                    // onSelect，不能引用旧页签状态；点击后直接跳页并播放轻量入场动画。
+                                                    onSelect = { index -> selectTab(index) },
                                                     backdrop = backdrop,
                                                     modifier = Modifier.width(pillWidth),
                                                     height = barHeight,
@@ -413,19 +468,26 @@ fun YouxuApp(
                         },
                     ) { padding ->
                         // 页面内容采样层：录「背景 + 页面内容」，只给层外的顶栏 / 底栏 / 新建按钮 /
-                        // 弹窗与弹层玻璃采样。仅在玻璃材质开启时录制；滚动、页签切换动画期间强制重录，
-                        // 空闲时不再逐帧录制，显著降低 GPU 与电量消耗。
+                        // 弹窗与弹层玻璃采样。外层 graphicsLayer 只承担底栏切页的入场动画（GPU 变换，不进入采样层录制）；
+                        // 仅在列表滑动时逐帧重录，页签切换不再逐帧整页录制，显著降低切换卡顿。
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = tabEntrance.value
+                                    if (p < 1f) {
+                                        alpha = 0.4f + 0.6f * p
+                                        translationX = (1f - p) * 20.dp.toPx() * tabSlideDirection
+                                    }
+                                }
                                 .then(
                                     if (glassEffectsOn) {
                                         Modifier.layerBackdrop(
                                             backdrop = backdrop,
-                                            recordKey = listOf(currentTab, pagerState.settledPage, isDark, data),
-                                            mustRecord = {
-                                                pagerState.isScrollInProgress || activeListState.isScrollInProgress
-                                            },
+                                            recordKey = listOf(
+                                                currentTab, pagerState.settledPage, isDark, data, tabSettleEpoch,
+                                            ),
+                                            mustRecord = { activeListState.isScrollInProgress },
                                         )
                                     } else {
                                         Modifier
@@ -437,7 +499,7 @@ fun YouxuApp(
                                     .matchParentSize()
                                     .background(appBackgroundBrush()),
                             )
-                            // 三页签横向分页：可左右滑动切换，也可由底栏 / 标签筛选触发平滑滚动切页
+                            // 三页签横向分页：左右滑动由手势驱动；底栏 / 标签筛选点击走 selectTab 直接切页
                             HorizontalPager(
                                 state = pagerState,
                                 modifier = Modifier.fillMaxSize(),
@@ -518,8 +580,8 @@ fun YouxuApp(
                             onDismissRequest = { tagSheetShow = false },
                             onSelectTag = { tag ->
                                 selectedTag = tag
-                                if (tag != null && currentTab != 1) {
-                                    scope.launch { pagerState.animateScrollToPage(1) }
+                                if (tag != null && pagerState.targetPage != 1) {
+                                    selectTab(1)
                                 }
                             },
                             onAddTag = { name -> repository.addTag(name) },
@@ -536,6 +598,25 @@ fun YouxuApp(
                             onDismiss = {
                                 notice = null
                                 CrashDiagnostics.dismissNotice(context)
+                            },
+                        )
+
+                        // 启动自动检查更新发现新版本时的提醒弹窗（忽略本次 / 前往更新）
+                        UpdateFoundDialog(
+                            result = updatePrompt,
+                            currentVersion = UpdateChecker.currentVersion(context),
+                            backdrop = overlayBackdrop,
+                            onSkipVersion = { tag ->
+                                updatePrompt = null
+                                repository.updateSettings(
+                                    repository.data.value.settings.copy(updateSkippedTag = tag)
+                                )
+                                FeatureLogRecorder.log("忽略本次更新：$tag")
+                            },
+                            onGoUpdate = {
+                                updatePrompt = null
+                                pendingSettingsPage = SettingsPage.UPDATE
+                                openSettings()
                             },
                         )
                     }
@@ -558,6 +639,8 @@ fun YouxuApp(
                         backdrop = settingsBackdrop,
                         baseBackdrop = baseBackdrop,
                         onBack = { closeSettings() },
+                        pendingPage = pendingSettingsPage,
+                        onPendingPageHandled = { pendingSettingsPage = null },
                     )
                 }
             }

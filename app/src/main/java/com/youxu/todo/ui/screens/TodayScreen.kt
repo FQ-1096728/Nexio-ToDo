@@ -81,17 +81,17 @@ private enum class TodayArrange(val label: String, val shortLabel: String, val d
     GROUP_PRIORITY(
         label = "按任务优先级分组",
         shortLabel = "优先级分组",
-        description = "把逾期的任务、今天到期的任务与长期目标按 P0 → P3 分组",
+        description = "按 P0 → P3 分组",
     ),
     GROUP_KIND(
         label = "按任务类型分组",
         shortLabel = "类型分组",
-        description = "分成单次任务、长期目标（含长期目标卡片）与打卡习惯三类展示",
+        description = "任务 / 长期目标 / 打卡",
     ),
     SMART(
         label = "智能排序",
         shortLabel = "智能排序",
-        description = "已逾期优先，其次是今天到期、今日打卡与长期目标",
+        description = "逾期优先",
     ),
 }
 
@@ -176,8 +176,8 @@ fun TodayScreen(
             item(key = "empty") {
                 EmptyStateCard(
                     icon = NexioIcons.Ok,
-                    title = "今天没有待办事项",
-                    summary = "点击右下角 + 新建任务，安排今天要做的事。",
+                    title = "今天没有待办",
+                    summary = "点击右下角 + 新建",
                 )
             }
         } else {
@@ -187,7 +187,7 @@ fun TodayScreen(
                         item(key = "overdue-header") {
                             SectionHeader(
                                 title = "已逾期",
-                                summary = "${overdueTasks.size} 项已超过截止时间，建议优先处理",
+                                summary = "${overdueTasks.size} 项",
                                 tint = scheme.error,
                             )
                         }
@@ -203,7 +203,7 @@ fun TodayScreen(
                     }
                     if (todayTasks.isNotEmpty()) {
                         item(key = "today-header") {
-                            SectionHeader(title = "今天到期", summary = "${todayTasks.size} 项待办")
+                            SectionHeader(title = "今天到期", summary = "${todayTasks.size} 项")
                         }
                         items(items = todayTasks, key = { "today-${it.id}" }) { task ->
                             TaskCard(
@@ -236,7 +236,7 @@ fun TodayScreen(
                         item(key = "long-header") {
                             SectionHeader(
                                 title = "长期目标",
-                                summary = "保持节奏，稳步推进 ${longTerms.size} 个目标",
+                                summary = "${longTerms.size} 个",
                             )
                         }
                         items(items = longTerms, key = { "today-long-${it.id}" }) { task ->
@@ -257,7 +257,7 @@ fun TodayScreen(
                             item(key = "prio-header-${priority.name}") {
                                 SectionHeader(
                                     title = "P${priority.ordinal} · ${priority.label}",
-                                    summary = "${priority.desc} · ${tasks.size} 项",
+                                    summary = "${tasks.size} 项",
                                     tint = if (priority == Priority.P0) scheme.error else scheme.onSurface,
                                 )
                             }
@@ -293,7 +293,7 @@ fun TodayScreen(
                         item(key = "prio-habit-header") {
                             SectionHeader(
                                 title = "今日打卡",
-                                summary = "已完成 $checkedHabits / ${todayHabits.size} · 打卡习惯不参与优先级分组",
+                                summary = "已完成 $checkedHabits / ${todayHabits.size}",
                             )
                         }
                         items(items = todayHabits, key = { "prio-habit-${it.id}" }) { habit ->
@@ -313,7 +313,7 @@ fun TodayScreen(
                         item(key = "kind-simple-header") {
                             SectionHeader(
                                 title = "单次任务",
-                                summary = "已逾期 ${overdueTasks.size} 项 · 今天到期 ${todayTasks.size} 项",
+                                summary = "${todayTaskItems.size} 项",
                             )
                         }
                         items(items = todayTaskItems, key = { "kind-simple-${it.id}" }) { task ->
@@ -330,7 +330,7 @@ fun TodayScreen(
                         item(key = "kind-long-header") {
                             SectionHeader(
                                 title = "长期目标",
-                                summary = "${longTerms.size} 个进行中的目标",
+                                summary = "${longTerms.size} 个",
                             )
                         }
                         items(items = longTerms, key = { "kind-long-${it.id}" }) { task ->
@@ -393,16 +393,16 @@ private fun TodayHeroCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 NexioText(
-                    text = "$greeting，今天也要有序",
+                    text = greeting,
                     style = NexioTheme.textStyles.title3,
                     color = scheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 NexioText(
                     text = when {
-                        overdueCount > 0 -> "有 $overdueCount 项任务已逾期，记得优先处理"
-                        todayCount > 0 -> "今天还有 $todayCount 项任务待完成"
-                        else -> "今天的任务都已安排妥当"
+                        overdueCount > 0 -> "已逾期 $overdueCount 项"
+                        todayCount > 0 -> "今日待办 $todayCount 项"
+                        else -> "今日无待办"
                     },
                     style = NexioTheme.textStyles.body2,
                     color = scheme.onSurfaceVariantSummary,

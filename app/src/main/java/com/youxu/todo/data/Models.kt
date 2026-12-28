@@ -122,6 +122,12 @@ data class AppSettings(
     val lastBackupAt: Long = 0L,
     /** 软件更新源 key，对应 [UpdateSource.key]；默认自动选择（GitHub 官方源 + 国内镜像回退）。 */
     val updateSourceKey: String = UpdateSource.AUTO.key,
+    /** 启动时自动检查更新。 */
+    val updateAutoCheck: Boolean = true,
+    /** 发现新版本时弹窗提醒。 */
+    val updateReminder: Boolean = true,
+    /** 用户选择「忽略本次」的版本 tag；自动检查时不再提醒该版本。 */
+    val updateSkippedTag: String = "",
 )
 
 data class AppData(

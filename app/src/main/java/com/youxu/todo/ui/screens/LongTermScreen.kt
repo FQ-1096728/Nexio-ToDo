@@ -114,7 +114,7 @@ fun LongTermScreen(
                     EmptyStateCard(
                         icon = NexioIcons.Months,
                         title = "还没有长期目标",
-                        summary = "把想长期推进的事拆成里程碑，每次勾选都会累计成目标进度。",
+                        summary = "拆成里程碑，逐步推进",
                         action = {
                             Button(
                                 onClick = onAddTask,
@@ -143,7 +143,7 @@ fun LongTermScreen(
                     EmptyStateCard(
                         icon = NexioIcons.Months,
                         title = if (statusIndex == 1) "还没有完成的目标" else "这个分组里暂时没有目标",
-                        summary = "点击右下角 + 新建长期目标，或在目标卡片上勾选里程碑推进进度。",
+                        summary = "点击右下角 + 新建",
                     )
                 }
             }

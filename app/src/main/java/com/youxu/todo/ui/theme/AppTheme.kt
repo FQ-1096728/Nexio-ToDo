@@ -23,11 +23,11 @@ fun materialLevelOf(key: String): NexioMaterialLevel = when (key) {
 }
 
 fun materialLevelSummary(key: String): String = when (key) {
-    "soft" -> "柔光玻璃 · 完整折射与方向光（若闪退，下次启动会自动关闭并提示）"
-    "liquid" -> "液态玻璃 · 折射流动、清透调色、模糊压低一档（若闪退，下次启动会自动关闭并提示）"
-    "frosted" -> "清透磨砂 · 关闭折射与边光，更省性能（仍使用玻璃着色器）"
-    "none" -> "无材质 · 关闭玻璃采样与折射，最省电、兼容性最好"
-    else -> "无材质 · 关闭玻璃采样与折射，最省电、兼容性最好"
+    "soft" -> "柔光 · 完整折射与方向光"
+    "liquid" -> "液态 · 折射流动、清透调色"
+    "frosted" -> "磨砂 · 无折射与边光，更省性能"
+    "none" -> "关闭 · 最省电、兼容性最好"
+    else -> "关闭 · 最省电、兼容性最好"
 }
 
 /**
