@@ -1,0 +1,435 @@
+package com.youxu.todo.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+
+/**
+ * 软件更新源：GitHub 官方源与国内镜像源（gh-proxy 系列，可同时代理 GitHub API 与 Release 资源下载）。
+ * 镜像地址规则：镜像前缀 + 原始 GitHub 地址，例如
+ * `https://gh-proxy.com/https://api.github.com/repos/...`。
+ */
+enum class UpdateSource(
+    val key: String,
+    val label: String,
+    val summary: String,
+    val mirrorPrefix: String?,
+) {
+    AUTO(
+        key = "auto",
+        label = "自动选择（推荐）",
+        summary = "优先 GitHub 官方源，连接失败时按顺序尝试国内镜像源",
+        mirrorPrefix = null,
+    ),
+    GITHUB(
+        key = "github",
+        label = "GitHub 官方源",
+        summary = "直连 api.github.com 与 github.com，适合海外网络",
+        mirrorPrefix = null,
+    ),
+    GH_PROXY(
+        key = "gh_proxy",
+        label = "国内镜像 · gh-proxy 主站",
+        summary = "通过 gh-proxy.com 加速访问 GitHub API 与安装包下载",
+        mirrorPrefix = "https://gh-proxy.com/",
+    ),
+    GH_PROXY_V6(
+        key = "gh_proxy_v6",
+        label = "国内镜像 · gh-proxy v6",
+        summary = "通过 v6.gh-proxy.com 加速（IPv6 优先线路）",
+        mirrorPrefix = "https://v6.gh-proxy.com/",
+    ),
+    GH_PROXY_HK(
+        key = "gh_proxy_hk",
+        label = "国内镜像 · gh-proxy 香港",
+        summary = "通过 hk.gh-proxy.com 加速（香港节点）",
+        mirrorPrefix = "https://hk.gh-proxy.com/",
+    ),
+    GH_PROXY_ORG(
+        key = "gh_proxy_org",
+        label = "国内镜像 · gh-proxy.org",
+        summary = "通过 gh-proxy.org 加速访问 GitHub API 与安装包下载",
+        mirrorPrefix = "https://gh-proxy.org/",
+    );
+
+    companion object {
+        fun fromKey(key: String?): UpdateSource = entries.firstOrNull { it.key == key } ?: AUTO
+
+        /** 自动模式的尝试顺序：GitHub 官方源 → 国内镜像。 */
+        val autoOrder: List<UpdateSource> = listOf(GITHUB, GH_PROXY, GH_PROXY_V6, GH_PROXY_HK, GH_PROXY_ORG)
+    }
+}
+
+/** 从更新源解析出的最新 Release 信息（[downloadUrl] 已按实际命中的更新源拼接好镜像前缀）。 */
+data class UpdateInfo(
+    val tagName: String,
+    val name: String,
+    val notes: String,
+    val htmlUrl: String,
+    val publishedAt: String,
+    val assetName: String?,
+    val assetSize: Long,
+    val downloadUrl: String?,
+)
+
+/** 一次检查更新的结果：最新版本信息、实际命中的更新源以及是否有新版本。 */
+data class UpdateCheckResult(
+    val info: UpdateInfo,
+    val sourceKey: String,
+    val sourceLabel: String,
+    val hasUpdate: Boolean,
+)
+
+/** 仓库尚未发布任何 Release。 */
+class NoReleaseException : IOException("当前仓库还没有发布 Release，暂时没有可用的更新")
+
+/**
+ * 软件更新检查：读取 GitHub Releases 的最新版本（owner/repo 固定为本项目仓库），
+ * 通过所选更新源（GitHub 官方或国内镜像）访问，并比较版本号判断是否需要更新。
+ */
+object UpdateChecker {
+    const val OWNER = "FQ-1096728"
+    const val REPO = "Nexio-ToDo"
+    const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
+    const val RELEASES_PAGE_URL = "$PROJECT_REPO_URL/releases"
+    private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+    private const val CONNECT_TIMEOUT_MS = 12_000
+    private const val READ_TIMEOUT_MS = 15_000
+
+    /** 当前安装包的 versionName（读取 PackageManager，避免硬编码与构建版本不一致）。 */
+    fun currentVersion(context: Context): String = runCatching {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12283"
+
+    /** 按更新源检查最新版本；自动模式会依次尝试官方源与国内镜像。 */
+    suspend fun check(context: Context, source: UpdateSource): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val order = if (source == UpdateSource.AUTO) UpdateSource.autoOrder else listOf(source)
+        val errors = ArrayList<String>()
+        var noRelease = false
+        for (candidate in order) {
+            try {
+                val raw = fetchLatest(candidate)
+                val info = raw.toInfo(candidate)
+                return@withContext UpdateCheckResult(
+                    info = info,
+                    sourceKey = candidate.key,
+                    sourceLabel = candidate.label,
+                    hasUpdate = isNewerVersion(info.tagName, currentVersion(context)),
+                )
+            } catch (e: NoReleaseException) {
+                noRelease = true
+                errors.add("${candidate.label}：${e.message}")
+                // 官方源明确返回 404（仓库暂无 Release）时无需再尝试镜像
+                if (candidate == UpdateSource.GITHUB) break
+            } catch (t: Throwable) {
+                errors.add("${candidate.label}：${t.message ?: "网络错误"}")
+            }
+        }
+        if (noRelease && errors.size == 1) throw NoReleaseException()
+        throw IOException("检查更新失败：${errors.joinToString("；")}")
+    }
+
+    // ───────────────────────── 网络读取 ─────────────────────────
+
+    private data class RawRelease(
+        val tagName: String,
+        val name: String,
+        val notes: String,
+        val htmlUrl: String,
+        val publishedAt: String,
+        val assetName: String?,
+        val assetSize: Long,
+        val assetUrl: String?,
+    )
+
+    private fun RawRelease.toInfo(source: UpdateSource): UpdateInfo {
+        val prefix = source.mirrorPrefix
+        val download = when {
+            assetUrl == null -> null
+            prefix == null -> assetUrl
+            else -> prefix.trimEnd('/') + "/" + assetUrl
+        }
+        return UpdateInfo(
+            tagName = tagName,
+            name = name,
+            notes = notes,
+            htmlUrl = htmlUrl,
+            publishedAt = publishedAt,
+            assetName = assetName,
+            assetSize = assetSize,
+            downloadUrl = download,
+        )
+    }
+
+    private fun fetchLatest(source: UpdateSource): RawRelease {
+        val url = if (source.mirrorPrefix == null) {
+            API_URL
+        } else {
+            source.mirrorPrefix.trimEnd('/') + "/" + API_URL
+        }
+        val conn = try {
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("User-Agent", "NexioTodo-Android")
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            }
+        } catch (t: Throwable) {
+            throw IOException("更新源地址无法访问")
+        }
+        try {
+            val code = conn.responseCode
+            val body = try {
+                (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                }.orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+            if (code == 404) throw NoReleaseException()
+            if (code == 403 || code == 429) {
+                throw IOException("请求被拒绝或触发 GitHub API 频率限制（HTTP $code），请稍后重试或切换更新源")
+            }
+            if (code !in 200..299) throw IOException("更新源返回 HTTP $code")
+            val obj = try {
+                JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
+            } catch (_: Throwable) {
+                null
+            } ?: throw IOException("更新源返回了无法解析的数据")
+            if (obj.has("message") && !obj.has("tag_name")) {
+                val message = runCatching { obj.get("message").asString }.getOrDefault("").take(80)
+                throw IOException(message.ifBlank { "更新源返回错误" })
+            }
+            return parseRelease(obj)
+        } catch (t: Throwable) {
+            throw friendlyNetworkError(t)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseRelease(obj: JsonObject): RawRelease {
+        fun str(key: String): String = runCatching {
+            obj.get(key)?.takeIf { !it.isJsonNull }?.asString
+        }.getOrNull().orEmpty()
+
+        val tag = str("tag_name").trim()
+        if (tag.isEmpty()) throw IOException("更新信息缺少版本号")
+        val assets = runCatching { obj.getAsJsonArray("assets") }.getOrNull()
+        var assetName: String? = null
+        var assetSize = 0L
+        var assetUrl: String? = null
+        if (assets != null) {
+            for (el in assets) {
+                val a = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val name = runCatching { a.get("name").asString }.getOrNull().orEmpty()
+                if (!name.endsWith(".apk", ignoreCase = true)) continue
+                assetName = name
+                assetSize = runCatching { a.get("size").asLong }.getOrNull() ?: 0L
+                assetUrl = runCatching { a.get("browser_download_url").asString }.getOrNull()
+                break
+            }
+        }
+        return RawRelease(
+            tagName = tag,
+            name = str("name").trim().ifBlank { tag },
+            notes = str("body").trim(),
+            htmlUrl = str("html_url").trim().ifBlank { RELEASES_PAGE_URL },
+            publishedAt = str("published_at").trim(),
+            assetName = assetName,
+            assetSize = assetSize,
+            assetUrl = assetUrl,
+        )
+    }
+
+    private fun friendlyNetworkError(t: Throwable): IOException = when (t) {
+        is NoReleaseException -> t
+        is SSLException -> IOException("HTTPS 安全连接失败：${t.message ?: "证书或协议不受信任"}")
+        is UnknownHostException -> IOException("无法解析更新源地址，请检查网络或切换更新源")
+        is SocketTimeoutException -> IOException("连接更新源超时，请检查网络或切换更新源")
+        is ConnectException -> IOException("无法连接更新源，请检查网络或切换更新源")
+        is IOException -> t
+        else -> IOException(t.message ?: "网络请求失败")
+    }
+
+    // ───────────────────────── 版本号比较 ─────────────────────────
+
+    /** 远端版本是否比当前版本更新（忽略前缀 v，支持 beta 等预发布后缀的自然数比较）。 */
+    fun isNewerVersion(remote: String, current: String): Boolean = compareVersions(remote, current) > 0
+
+    internal fun compareVersions(a: String, b: String): Int {
+        val pa = parseVersion(a)
+        val pb = parseVersion(b)
+        for (i in 0 until 3) {
+            if (pa.numbers[i] != pb.numbers[i]) return pa.numbers[i].compareTo(pb.numbers[i])
+        }
+        // 主版本号相同：正式版高于预发布版
+        if (pa.pre.isBlank() && pb.pre.isNotBlank()) return 1
+        if (pa.pre.isNotBlank() && pb.pre.isBlank()) return -1
+        if (pa.pre == pb.pre) return 0
+        return compareNatural(pa.pre, pb.pre)
+    }
+
+    private data class ParsedVersion(val numbers: List<Int>, val pre: String)
+
+    private fun parseVersion(raw: String): ParsedVersion {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+        val main = cleaned.substringBefore('-').substringBefore('+')
+        val pre = cleaned.substringAfter('-', "").substringBefore('+')
+        val parsed = main.split('.').map { part -> part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        val numbers = (parsed + listOf(0, 0, 0)).take(3)
+        return ParsedVersion(numbers, pre)
+    }
+
+    private fun compareNatural(a: String, b: String): Int {
+        val regex = Regex("\\d+|\\D+")
+        val ra = regex.findAll(a).map { it.value }.toList()
+        val rb = regex.findAll(b).map { it.value }.toList()
+        for (i in 0 until minOf(ra.size, rb.size)) {
+            val x = ra[i]
+            val y = rb[i]
+            val xNum = x.toLongOrNull()
+            val yNum = y.toLongOrNull()
+            val cmp = if (xNum != null && yNum != null) xNum.compareTo(yNum) else x.compareTo(y, ignoreCase = true)
+            if (cmp != 0) return cmp
+        }
+        return ra.size.compareTo(rb.size)
+    }
+}
+
+/**
+ * 更新包下载与安装：
+ * - 安装包下载到应用缓存目录 `cache/updates/`（经 FileProvider 暴露给系统安装器，无需存储权限）；
+ * - 安装前检查「安装未知应用」权限，未授权时跳转系统设置页；
+ * - 下载完成后校验文件以 ZIP 魔数 "PK" 开头，避免把错误页面当成 APK 安装。
+ */
+object UpdateInstaller {
+    private const val APK_MIME = "application/vnd.android.package-archive"
+
+    fun updatesDir(context: Context): File = File(context.cacheDir, "updates").apply { mkdirs() }
+
+    suspend fun download(
+        context: Context,
+        url: String,
+        fileName: String,
+        onProgress: (Int) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "nexio-todo-update.apk" }
+            .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
+        val dir = updatesDir(context)
+        val target = File(dir, safeName)
+        val tmp = File(dir, "$safeName.part")
+        val conn = try {
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("User-Agent", "NexioTodo-Android")
+                setRequestProperty("Accept", "*/*")
+            }
+        } catch (t: Throwable) {
+            throw IOException("下载地址无法访问")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("下载失败（HTTP $code）")
+            val total = runCatching { conn.contentLengthLong }.getOrDefault(-1L)
+            var downloaded = 0L
+            var lastPercent = -1
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        downloaded += read
+                        if (total > 0L) {
+                            val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress(percent)
+                            }
+                        }
+                    }
+                    out.flush()
+                }
+            }
+            if (downloaded <= 0L) throw IOException("下载到的安装包为空")
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            // 简单校验：APK 是 ZIP 文件，应以 "PK" 开头
+            val head = ByteArray(2)
+            val read = target.inputStream().use { it.read(head) }
+            if (read < 2 || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) {
+                target.delete()
+                throw IOException("下载的文件不是有效的 APK 安装包，请切换更新源后重试")
+            }
+            target
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw when (t) {
+                is IOException -> t
+                is SSLException -> IOException("HTTPS 安全连接失败：${t.message ?: "证书或协议不受信任"}")
+                is UnknownHostException -> IOException("无法解析下载地址，请检查网络或切换更新源")
+                is SocketTimeoutException -> IOException("下载超时，请检查网络或切换更新源")
+                is ConnectException -> IOException("无法连接下载服务器，请检查网络或切换更新源")
+                else -> IOException(t.message ?: "下载失败")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun canInstallPackages(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** 跳转到系统「安装未知应用」授权页。 */
+    fun openInstallPermissionSettings(context: Context) {
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            // 个别系统没有该设置页时忽略，后续安装调用会给出提示
+        }
+    }
+
+    /** 通过 FileProvider 把下载好的 APK 交给系统安装器。 */
+    fun installApk(context: Context, file: File): Result<Unit> = runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, APK_MIME)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+}

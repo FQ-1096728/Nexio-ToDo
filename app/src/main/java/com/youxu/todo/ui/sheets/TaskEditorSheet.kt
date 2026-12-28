@@ -1,0 +1,764 @@
+package com.youxu.todo.ui.sheets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.blurbottomsheet.BackdropHolder
+import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
+import com.haooz.nexioui.button.Button
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatIconButton
+import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.checkbox.Checkbox
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.basic.Check
+import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.Remove
+import com.haooz.nexioui.segmentedcontrol.SegmentedControl
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.textfield.TextField
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
+import com.youxu.todo.data.DateUtils
+import com.youxu.todo.data.Habit
+import com.youxu.todo.data.Milestone
+import com.youxu.todo.data.Priority
+import com.youxu.todo.data.Task
+import com.youxu.todo.data.TaskKind
+import com.youxu.todo.data.cleanTagName
+import com.youxu.todo.data.newId
+import com.youxu.todo.ui.components.FieldLabel
+import com.youxu.todo.ui.components.SelectableChip
+import com.youxu.todo.ui.components.priorityColor
+import java.time.LocalDate
+
+/**
+ * 事项编辑器（底部玻璃弹窗）。
+ *
+ * 同一份表单承载「新建单次任务」「新建长期目标」「新建打卡任务」「编辑任务」「编辑长期目标」，
+ * 通过 [request] 的 token 重置内部状态；关闭时保留旧 request，退出动画期间表单不闪变。
+ * 选择「打卡任务」时按打卡习惯字段保存，通过 [onSaveHabit] 写入习惯列表。
+ */
+@Composable
+fun TaskEditorSheet(
+    show: Boolean,
+    request: TaskEditorRequest,
+    backdrop: GlassBackdrop,
+    onDismissRequest: () -> Unit,
+    onSave: (Task) -> Unit,
+    onSaveHabit: (Habit) -> Unit,
+    onDelete: (String) -> Unit,
+    availableTags: List<String>,
+    onAddTag: (String) -> Boolean,
+) {
+    val scheme = NexioTheme.colorScheme
+    val existing = request.task
+    val today = remember { DateUtils.today() }
+
+    var title by remember(request) { mutableStateOf(existing?.title ?: "") }
+    var notes by remember(request) { mutableStateOf(existing?.notes ?: "") }
+    var kind by remember(request) { mutableStateOf(existing?.kind ?: request.defaultKind) }
+    var priority by remember(request) { mutableStateOf(existing?.priority ?: Priority.P2) }
+    var dueDate by remember(request) {
+        mutableStateOf(existing?.dueAt?.let { DateUtils.toLocalDate(it) } ?: request.defaultDate)
+    }
+    var hasTime by remember(request) { mutableStateOf(existing?.hasTime ?: false) }
+    var hour by remember(request) {
+        mutableIntStateOf(existing?.dueAt?.let { DateUtils.toLocalDateTime(it).hour } ?: 9)
+    }
+    var minute by remember(request) {
+        mutableIntStateOf(existing?.dueAt?.let { DateUtils.toLocalDateTime(it).minute } ?: 0)
+    }
+    var alarmEnabled by remember(request) { mutableStateOf(existing?.alarmEnabled ?: request.defaultAlarm) }
+    var linkSystemAlarm by remember(request) { mutableStateOf(existing?.linkSystemAlarm ?: false) }
+    var milestones by remember(request) {
+        mutableStateOf(
+            existing?.milestones?.map { milestone ->
+                if (milestone.id.isBlank()) milestone.copy(id = newId()) else milestone
+            } ?: emptyList()
+        )
+    }
+
+    var weekdays by remember(request) { mutableStateOf(setOf(1, 2, 3, 4, 5, 6, 7)) }
+    var weekdayError by remember(request) { mutableStateOf(false) }
+
+    var showTitleError by remember(request) { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    var selectedTags by remember(request) { mutableStateOf(existing?.tags ?: emptyList()) }
+    var tagInput by remember(request) { mutableStateOf("") }
+    var tagError by remember(request) { mutableStateOf<String?>(null) }
+
+    val addTagFromInput: () -> Unit = {
+        val name = cleanTagName(tagInput)
+        when {
+            name.isEmpty() -> tagError = "请输入标签名称"
+            availableTags.any { it.equals(name, ignoreCase = true) } -> tagError = "标签「$name」已存在，直接在上方选择即可"
+            !onAddTag(name) -> tagError = "标签添加失败，请重试"
+            else -> {
+                selectedTags = selectedTags + name
+                tagInput = ""
+                tagError = null
+            }
+        }
+    }
+
+    // 编辑已有任务时不允许切换为打卡任务（类型不同）；新建时可选单次 / 长期 / 打卡三种
+    val kinds = remember(existing) {
+        if (existing == null) TaskKind.entries.toList() else TaskKind.entries.filter { it != TaskKind.HABIT }
+    }
+    val isHabit = kind == TaskKind.HABIT
+    val isLongTerm = kind == TaskKind.LONG_TERM
+    val selectedKindIndex = kinds.indexOf(kind).coerceAtLeast(0)
+
+    // 关闭后复位子弹窗开关，避免下次打开残留
+    LaunchedEffect(show) {
+        if (!show) {
+            showDatePicker = false
+            showTimePicker = false
+            showDeleteConfirm = false
+        }
+    }
+    // 截止日期被清空时，依赖它的提醒 / 系统闹钟同步失效（打卡任务不依赖截止日期）
+    LaunchedEffect(dueDate, isHabit) {
+        if (dueDate == null && !isHabit) {
+            alarmEnabled = false
+            linkSystemAlarm = false
+            hasTime = false
+        }
+    }
+    // 单次任务取消「精确到时间」后不再联动系统闹钟
+    LaunchedEffect(hasTime) {
+        if (!hasTime) linkSystemAlarm = false
+    }
+
+    val holder = remember { BackdropHolder() }
+    val scroll = rememberScrollState()
+    val sheetTitle = if (existing == null) "新建${kind.label}" else "编辑${kind.label}"
+    val dueDateLabel = dueDate?.let { date ->
+        if (date.year == today.year) {
+            "${date.monthValue}月${date.dayOfMonth}日"
+        } else {
+            "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+        }
+    } ?: "未设置"
+    val timeText = DateUtils.formatTime(hour, minute)
+    val weekdaySummary = if (weekdays.isEmpty()) {
+        "未选择任何一天"
+    } else {
+        "每周 " + weekdays.sorted().joinToString("、") { "周" + DateUtils.weekdayShort(it) } + " 打卡"
+    }
+
+    val onSaveClick: () -> Unit = {
+        val trimmedTitle = title.trim()
+        showTitleError = trimmedTitle.isEmpty()
+        if (isHabit) weekdayError = weekdays.isEmpty()
+        if (trimmedTitle.isNotEmpty() && !(isHabit && weekdays.isEmpty())) {
+            if (isHabit) {
+                // 「打卡任务」写入打卡习惯列表，之后可在打卡页与今日页打卡，并参与到点提醒
+                onSaveHabit(
+                    Habit(
+                        id = newId(),
+                        name = trimmedTitle,
+                        note = notes.trim(),
+                        weekdays = weekdays.sorted(),
+                        reminderHour = if (alarmEnabled) hour else null,
+                        reminderMinute = if (alarmEnabled) minute else 0,
+                        linkSystemAlarm = alarmEnabled && linkSystemAlarm,
+                        createdAt = 0L,
+                        checkIns = emptyList(),
+                        tags = selectedTags,
+                    ),
+                )
+            } else {
+                val base = existing
+                val cleanMilestones = if (isLongTerm) {
+                    milestones.mapNotNull { milestone ->
+                        val text = milestone.title.trim()
+                        if (text.isEmpty()) null else milestone.copy(title = text)
+                    }
+                } else {
+                    emptyList()
+                }
+                val date = dueDate
+                // 只按日期且开启提醒时，把触发时刻放在当天 09:00，避免午夜响铃
+                val dueAtFinal: Long? = when {
+                    date == null -> null
+                    isLongTerm -> if (alarmEnabled) DateUtils.toMillis(date, 9, 0) else DateUtils.startOfDay(date)
+                    hasTime -> DateUtils.toMillis(date, hour, minute)
+                    alarmEnabled -> DateUtils.toMillis(date, 9, 0)
+                    else -> DateUtils.startOfDay(date)
+                }
+                val task = Task(
+                    id = base?.id ?: newId(),
+                    title = trimmedTitle,
+                    notes = notes.trim(),
+                    priority = priority,
+                    kind = kind,
+                    dueAt = dueAtFinal,
+                    hasTime = !isLongTerm && hasTime,
+                    completed = base?.completed ?: false,
+                    completedAt = base?.completedAt,
+                    createdAt = base?.createdAt ?: 0L,
+                    alarmEnabled = alarmEnabled && date != null,
+                    linkSystemAlarm = !isLongTerm && hasTime && alarmEnabled && linkSystemAlarm,
+                    milestones = cleanMilestones,
+                    tags = selectedTags,
+                )
+                onSave(task)
+            }
+        }
+    }
+
+    val actionBounds = rememberSheetActionBounds()
+    val contentKey = listOf(
+        title, notes, kind, priority, dueDate, hasTime, hour, minute,
+        alarmEnabled, linkSystemAlarm, milestones, weekdays, showTitleError, weekdayError,
+        showDatePicker, showTimePicker, showDeleteConfirm, show,
+        selectedTags, availableTags, tagInput, tagError,
+    )
+
+    BlurBottomSheet(
+        show = show,
+        title = sheetTitle,
+        dimBackground = true,
+        isAlwaysExpanded = true,
+        onDismissRequest = onDismissRequest,
+        onSheetContentBackdropCreated = { holder.value = it },
+        liquidGlassBackdrop = backdrop,
+        // 顶部渐进模糊改由内容层自绘（精确限制到创建按钮下方 30px），关闭按钮常驻玻璃底
+        startAction = {
+            SheetCloseAction(onClose = onDismissRequest, backdrop = backdrop, alwaysGlass = true)
+        },
+        endAction = {
+            // 创建 / 保存按钮固定在标题栏右上角
+            FlatTextButton(
+                text = if (existing == null) "创建" else "保存",
+                onClick = onSaveClick,
+                modifier = Modifier
+                    .padding(end = 18.dp)
+                    .trackSheetActionBounds(actionBounds),
+                minWidth = 52.dp,
+                minHeight = 34.dp,
+                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        },
+        contentRecordKey = contentKey,
+        contentMustRecord = { scroll.isScrollInProgress },
+    ) {
+        SheetFormContent(
+            actionBounds = actionBounds,
+            scroll = scroll,
+            recordKey = contentKey,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+            // ── 基本信息 ──────────────────────────────────────────────
+            EditorCard {
+                TextField(
+                    value = title,
+                    onValueChange = {
+                        val maxLength = if (isHabit) 40 else 60
+                        if (it.length <= maxLength) {
+                            title = it
+                            if (showTitleError && it.isNotBlank()) showTitleError = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = if (isHabit) "习惯名称（必填）" else "任务标题（必填）",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                )
+                if (showTitleError) {
+                    NexioText(
+                        text = if (isHabit) "请先填写习惯名称，再保存" else "请先填写任务标题，再保存",
+                        style = NexioTheme.textStyles.footnote1,
+                        color = scheme.error,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                TextField(
+                    value = notes,
+                    onValueChange = { if (it.length <= 300) notes = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "备注（可选）",
+                    useLabelAsPlaceholder = true,
+                    minLines = 2,
+                    maxLines = 4,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FieldLabel(text = "任务类型")
+                    SegmentedControl(
+                        options = kinds.map { it.label },
+                        selectedIndex = selectedKindIndex,
+                        onSelect = { index ->
+                            val next = kinds[index]
+                            if (next != kind) {
+                                val wasHabit = kind == TaskKind.HABIT
+                                kind = next
+                                if (next == TaskKind.LONG_TERM) {
+                                    hasTime = false
+                                    linkSystemAlarm = false
+                                }
+                                if (next == TaskKind.HABIT) {
+                                    hasTime = false
+                                    alarmEnabled = false
+                                    linkSystemAlarm = false
+                                    hour = 20
+                                    minute = 0
+                                } else if (wasHabit) {
+                                    alarmEnabled = false
+                                    linkSystemAlarm = false
+                                }
+                            }
+                        },
+                        // 分段控件就在弹窗内容里，而弹窗内容会被录进 sheetContentBackdrop：
+                        // 这里必须采弹窗之外的页面层，不能采 LocalSheetContentBackdrop（会采到包含自己的层）。
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (!isHabit) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FieldLabel(text = "优先级")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Priority.entries.chunked(2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    rowItems.forEach { item ->
+                                        SelectableChip(
+                                            text = "P${item.ordinal} · ${item.label}",
+                                            selected = priority == item,
+                                            onClick = { priority = item },
+                                            modifier = Modifier.weight(1f),
+                                            dotColor = priorityColor(item),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        NexioText(
+                            text = "P${priority.ordinal} · ${priority.desc}",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = if (priority == Priority.P0) scheme.error else scheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            // ── 标签（任务、长期目标与打卡任务通用） ───────────────────
+            TagEditorCard(
+                selectedTags = selectedTags,
+                availableTags = availableTags,
+                input = tagInput,
+                error = tagError,
+                onInputChange = {
+                    tagInput = it
+                    if (tagError != null) tagError = null
+                },
+                onToggleTag = { tag ->
+                    selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag
+                },
+                onAddTag = addTagFromInput,
+            )
+
+            if (isHabit) {
+                // ── 打卡任务：每周打卡日 ─────────────────────────────────
+                EditorCard {
+                    FieldLabel(text = "每周打卡日")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        (1..7).forEach { day ->
+                            val selected = day in weekdays
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(
+                                        color = if (selected) scheme.primary else scheme.secondaryContainer,
+                                        shape = ContinuousCapsule,
+                                    )
+                                    .clip(ContinuousCapsule)
+                                    .clickable(role = Role.Checkbox) {
+                                        weekdays = if (selected) weekdays - day else weekdays + day
+                                        if (weekdays.isNotEmpty()) weekdayError = false
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = DateUtils.weekdayShort(day),
+                                    style = NexioTheme.textStyles.subtitle,
+                                    color = if (selected) scheme.onPrimary else scheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectableChip(
+                            text = "每天",
+                            selected = weekdays.size == 7,
+                            onClick = {
+                                weekdays = (1..7).toSet()
+                                weekdayError = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectableChip(
+                            text = "工作日",
+                            selected = weekdays == (1..5).toSet(),
+                            onClick = {
+                                weekdays = (1..5).toSet()
+                                weekdayError = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SelectableChip(
+                            text = "周末",
+                            selected = weekdays == setOf(6, 7),
+                            onClick = {
+                                weekdays = setOf(6, 7)
+                                weekdayError = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    NexioText(
+                        text = weekdaySummary,
+                        style = NexioTheme.textStyles.footnote1,
+                        color = if (weekdayError) scheme.error else scheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    if (weekdayError) {
+                        NexioText(
+                            text = "至少选择一天作为打卡日",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.error,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+
+                // ── 打卡提醒 ────────────────────────────────────────────
+                EditorCard {
+                    EditorSwitchRow(
+                        title = "打卡提醒",
+                        summary = if (alarmEnabled) {
+                            "计划日 $timeText 发送打卡提醒通知"
+                        } else {
+                            "开启后在计划日的设定时间提醒你打卡"
+                        },
+                        checked = alarmEnabled,
+                        onCheckedChange = { checked ->
+                            alarmEnabled = checked
+                            if (!checked) linkSystemAlarm = false
+                        },
+                    )
+                    if (alarmEnabled) {
+                        SheetPickerRow(
+                            label = "提醒时间",
+                            value = timeText,
+                            onClick = { showTimePicker = true },
+                            accent = true,
+                        )
+                        EditorSwitchRow(
+                            title = "同步到系统闹钟",
+                            summary = "保存后在系统「时钟」创建 $timeText 的闹钟，由系统时钟响铃（需设备带时钟应用）",
+                            checked = linkSystemAlarm,
+                            onCheckedChange = { linkSystemAlarm = it },
+                        )
+                    }
+                }
+            } else {
+                // ── 截止时间与提醒 ────────────────────────────────────────
+                EditorCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FieldLabel(text = if (isLongTerm) "截止日期" else "截止时间")
+                        SheetPickerRow(
+                            label = if (isLongTerm) "目标截止日期" else "截止日期",
+                            value = dueDateLabel,
+                            onClick = { showDatePicker = true },
+                            accent = dueDate != null,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                "今天" to today,
+                                "明天" to today.plusDays(1),
+                                "3天后" to today.plusDays(3),
+                                "7天后" to today.plusDays(7),
+                            ).forEach { (label, date) ->
+                                SelectableChip(
+                                    text = label,
+                                    selected = dueDate == date,
+                                    onClick = { dueDate = date },
+                                )
+                            }
+                            SelectableChip(
+                                text = "无截止",
+                                selected = dueDate == null,
+                                onClick = { dueDate = null },
+                            )
+                        }
+                    }
+
+                    if (!isLongTerm) {
+                        EditorSwitchRow(
+                            title = "精确到时间",
+                            summary = if (hasTime) {
+                                "按具体时刻 ${DateUtils.formatTime(hour, minute)} 判断逾期并提醒"
+                            } else {
+                                "只按日期管理，不显示具体时刻"
+                            },
+                            checked = hasTime,
+                            onCheckedChange = { checked ->
+                                hasTime = checked
+                                if (checked && dueDate == null) dueDate = today
+                            },
+                        )
+                        if (hasTime) {
+                            SheetPickerRow(
+                                label = "截止时刻",
+                                value = DateUtils.formatTime(hour, minute),
+                                onClick = { showTimePicker = true },
+                                accent = true,
+                            )
+                        }
+                    }
+
+                    EditorSwitchRow(
+                        title = if (isLongTerm) "截止日提醒" else "到点提醒",
+                        summary = when {
+                            dueDate == null -> "先设置截止${if (isLongTerm) "日期" else "时间"}才能开启提醒"
+                            isLongTerm -> "截止日当天 09:00 发送提醒通知"
+                            hasTime -> "到点（${DateUtils.formatTime(hour, minute)}）发送提醒通知"
+                            else -> "截止日当天 09:00 发送提醒通知"
+                        },
+                        checked = alarmEnabled && dueDate != null,
+                        onCheckedChange = { checked ->
+                            alarmEnabled = checked
+                            if (!checked) linkSystemAlarm = false
+                        },
+                        enabled = dueDate != null,
+                    )
+
+                    if (!isLongTerm && hasTime) {
+                        EditorSwitchRow(
+                            title = "同步到系统闹钟",
+                            summary = when {
+                                !alarmEnabled -> "先打开「到点提醒」，保存后才会在系统「时钟」里创建同一时刻的闹钟"
+                                else -> "保存后在系统「时钟」创建 ${DateUtils.formatTime(hour, minute)} 的闹钟，由系统时钟响铃（需设备带时钟应用）"
+                            },
+                            checked = linkSystemAlarm && alarmEnabled,
+                            onCheckedChange = { linkSystemAlarm = it },
+                            enabled = alarmEnabled,
+                        )
+                    }
+                }
+            }
+
+            // ── 长期目标：里程碑拆解 ──────────────────────────────────
+            if (isLongTerm) {
+                EditorCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FieldLabel(text = "里程碑拆解")
+                        Spacer(Modifier.weight(1f))
+                        NexioText(
+                            text = if (milestones.isEmpty()) {
+                                "还未添加"
+                            } else {
+                                "${milestones.count { it.done }}/${milestones.size} 已完成"
+                            },
+                            style = NexioTheme.textStyles.footnote1,
+                            color = if (milestones.isNotEmpty() && milestones.all { it.done }) {
+                                scheme.primary
+                            } else {
+                                scheme.onSurfaceVariantSummary
+                            },
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                    }
+                    if (milestones.isEmpty()) {
+                        NexioText(
+                            text = "把长期目标拆成几个可勾选的小步骤，每次完成一项都会累计到目标进度。",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    milestones.forEachIndexed { index, milestone ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Checkbox(
+                                state = if (milestone.done) ToggleableState.On else ToggleableState.Off,
+                                onClick = {
+                                    milestones = milestones.map { item ->
+                                        if (item.id == milestone.id) item.copy(done = !item.done) else item
+                                    }
+                                },
+                            )
+                            TextField(
+                                value = milestone.title,
+                                onValueChange = { value ->
+                                    if (value.length <= 40) {
+                                        milestones = milestones.map { item ->
+                                            if (item.id == milestone.id) item.copy(title = value) else item
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                insideMargin = DpSize(12.dp, 10.dp),
+                                cornerRadius = 14.dp,
+                                label = "里程碑 ${index + 1}",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                                textStyle = NexioTheme.textStyles.body2,
+                            )
+                            FlatIconButton(
+                                onClick = {
+                                    milestones = milestones.filterNot { it.id == milestone.id }
+                                },
+                                backgroundColor = scheme.secondaryContainer,
+                                modifier = Modifier.size(38.dp),
+                                minWidth = 38.dp,
+                                minHeight = 38.dp,
+                                content = {
+                                    Icon(
+                                        imageVector = NexioIcons.Remove,
+                                        contentDescription = "移除里程碑 ${index + 1}",
+                                        tint = scheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            milestones = milestones + Milestone(id = newId(), title = "", done = false)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(),
+                    ) {
+                        Icon(
+                            imageVector = NexioIcons.Add,
+                            contentDescription = null,
+                            tint = LocalContentColor.current,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        NexioText(
+                            text = "添加里程碑",
+                            style = NexioTheme.textStyles.button,
+                            color = LocalContentColor.current,
+                        )
+                    }
+                }
+            }
+
+            // ── 删除操作（创建 / 保存按钮已移到右上角） ───────────────────
+            if (existing != null) {
+                FlatTextButton(
+                    text = "删除${if (existing.isLongTerm) "长期目标" else "任务"}",
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = scheme.error),
+                )
+            }
+            }
+        }
+    }
+
+    DatePickerDialog(
+        show = showDatePicker,
+        title = "选择截止日期",
+        initialDate = dueDate ?: today,
+        backdrop = holder.value ?: backdrop,
+        onDismissRequest = { showDatePicker = false },
+        onConfirm = { picked ->
+            dueDate = picked
+            showDatePicker = false
+        },
+    )
+
+    TimePickerDialog(
+        show = showTimePicker,
+        title = if (isHabit) "选择提醒时间" else "选择截止时刻",
+        initialHour = hour,
+        initialMinute = minute,
+        backdrop = holder.value ?: backdrop,
+        onDismissRequest = { showTimePicker = false },
+        onConfirm = { pickedHour, pickedMinute ->
+            hour = pickedHour
+            minute = pickedMinute
+            if (dueDate == null) dueDate = today
+            showTimePicker = false
+        },
+    )
+
+    ConfirmDialog(
+        show = showDeleteConfirm,
+        title = "删除${if (existing?.isLongTerm == true) "长期目标" else "任务"}？",
+        summary = "删除后无法恢复，「${existing?.title.orEmpty()}」的到点提醒也会一并取消。",
+        confirmText = "删除",
+        backdrop = holder.value ?: backdrop,
+        onDismissRequest = { showDeleteConfirm = false },
+        onConfirm = {
+            showDeleteConfirm = false
+            existing?.let { onDelete(it.id) }
+            onDismissRequest()
+        },
+    )
+}

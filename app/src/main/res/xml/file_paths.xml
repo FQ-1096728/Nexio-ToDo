@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 软件更新：下载到 cache/updates/ 的安装包通过 FileProvider 交给系统安装器 -->
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>

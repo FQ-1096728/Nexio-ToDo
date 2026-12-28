@@ -1,0 +1,28 @@
+# Gradle / Android Studio
+.gradle/
+.kotlin/
+build/
+app/build/
+*.iml
+.idea/
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# 本地 SDK 路径与签名文件（不要提交）
+local.properties
+*.jks
+*.keystore
+
+# 只保留发布用的最终 APK，回退包与临时产物不入库
+!apk/NexioToDo+v0.1.0-beta12283.apk
+apk/*-prev.apk
+apk/*-rollback*.apk
+apk/*.idsig
+
+# 系统文件
+.DS_Store
+Thumbs.db
