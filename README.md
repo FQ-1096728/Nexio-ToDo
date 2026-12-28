@@ -30,7 +30,7 @@
 
 ## 软件更新源
 
-更新信息来自本仓库的 GitHub Releases（`https://api.github.com/repos/FQ-1096728/Nexio-ToDo/releases/latest`）。发布新版本时，请将 `versionName` 提升并在 GitHub 上创建 Release、上传 APK 资产，应用即可检测到更新。
+更新信息来自本仓库的 GitHub Releases 最新一条（`https://api.github.com/repos/FQ-1096728/Nexio-ToDo/releases?per_page=3`，包含 beta 等预发布版本）。发布新版本时，请将 `versionName` 提升并在 GitHub 上创建 Release、上传 APK 资产，应用即可检测到更新。
 
 | 更新源 | 说明 |
 | --- | --- |

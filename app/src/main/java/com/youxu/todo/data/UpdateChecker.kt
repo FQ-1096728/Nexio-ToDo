@@ -106,7 +106,8 @@ object UpdateChecker {
     const val REPO = "Nexio-ToDo"
     const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
     const val RELEASES_PAGE_URL = "$PROJECT_REPO_URL/releases"
-    private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+    // 读取 Releases 列表的最新一条（按创建时间倒序，包含 beta 等预发布版本）；仓库没有任何 Release 时返回空数组
+    private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=3"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 15_000
 
@@ -210,11 +211,17 @@ object UpdateChecker {
                 throw IOException("请求被拒绝或触发 GitHub API 频率限制（HTTP $code），请稍后重试或切换更新源")
             }
             if (code !in 200..299) throw IOException("更新源返回 HTTP $code")
-            val obj = try {
-                JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
+            val root = try {
+                JsonParser.parseString(body)
             } catch (_: Throwable) {
                 null
             } ?: throw IOException("更新源返回了无法解析的数据")
+            val obj: JsonObject = when {
+                root.isJsonArray -> root.asJsonArray.firstOrNull { it.isJsonObject }?.asJsonObject
+                    ?: throw NoReleaseException()
+                root.isJsonObject -> root.asJsonObject
+                else -> throw IOException("更新源返回了无法解析的数据")
+            }
             if (obj.has("message") && !obj.has("tag_name")) {
                 val message = runCatching { obj.get("message").asString }.getOrDefault("").take(80)
                 throw IOException(message.ifBlank { "更新源返回错误" })
