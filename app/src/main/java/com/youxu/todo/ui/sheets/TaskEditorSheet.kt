@@ -1,5 +1,7 @@
 package com.youxu.todo.ui.sheets
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.DpSize
@@ -43,6 +50,7 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Remove
 import com.haooz.nexioui.icon.extended.Tune
+import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -60,7 +68,9 @@ import com.youxu.todo.data.cleanTagName
 import com.youxu.todo.data.newId
 import com.youxu.todo.ui.components.FieldLabel
 import com.youxu.todo.ui.components.SelectableChip
+import com.youxu.todo.ui.theme.AppMotion
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /**
  * 事项编辑器（底部玻璃弹窗），采用「一级主页面 + 高级选项二级页面」两层结构：
@@ -111,6 +121,7 @@ fun TaskEditorSheet(
     }
     var alarmEnabled by remember(request) { mutableStateOf(existing?.alarmEnabled ?: request.defaultAlarm) }
     var linkSystemAlarm by remember(request) { mutableStateOf(existing?.linkSystemAlarm ?: false) }
+    var linkSystemCalendar by remember(request) { mutableStateOf(existing?.linkSystemCalendar ?: false) }
     var milestones by remember(request) {
         mutableStateOf(
             existing?.milestones?.map { milestone ->
@@ -180,7 +191,12 @@ fun TaskEditorSheet(
         if (dueDate == null && !isHabit) {
             alarmEnabled = false
             linkSystemAlarm = false
+            linkSystemCalendar = false
             hasTime = false
+        }
+        if (isHabit) {
+            linkSystemAlarm = false
+            linkSystemCalendar = false
         }
     }
     // 单次任务取消「精确到时间」后不再联动系统闹钟
@@ -260,6 +276,8 @@ fun TaskEditorSheet(
                         createdAt = base?.createdAt ?: 0L,
                         alarmEnabled = alarmEnabled && date != null,
                         linkSystemAlarm = !isLongTerm && hasTime && alarmEnabled && linkSystemAlarm,
+                        linkSystemCalendar = date != null && linkSystemCalendar,
+                        systemCalendarEventId = base?.systemCalendarEventId,
                         milestones = cleanMilestones,
                         tags = selectedTags,
                     )
@@ -272,14 +290,78 @@ fun TaskEditorSheet(
     val actionBounds = rememberSheetActionBounds()
     val contentKey = listOf(
         level, title, notes, kind, priority, dueDate, hasTime, hour, minute,
-        alarmEnabled, linkSystemAlarm, milestones, weekdays, showTitleError, weekdayError,
+        alarmEnabled, linkSystemAlarm, linkSystemCalendar, milestones, weekdays, showTitleError, weekdayError,
         showDatePicker, showTimePicker, showDeleteConfirm, show,
         selectedTags, availableTags, tagInput, tagError,
         expandedPanel, priorityChosen, kindChosen,
     )
 
+    // 一级主页面 / 二级高级选项切换：以底部为缩放锚点做轻量缩放入场，
+    // 避免缩放时底边离开屏幕下沿而露出下方页面
+    val levelScale = remember(request) { Animatable(1f) }
+    var levelInitialized by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(level) {
+        if (!levelInitialized) {
+            levelInitialized = true
+            return@LaunchedEffect
+        }
+        levelScale.snapTo(0.94f)
+        levelScale.animateTo(1f, AppMotion.springy())
+    }
+
+    // 新建页弹出前先唤起并等待键盘升到最高位，再让底部弹窗整体跟上，避免弹窗上升中途
+    // 键盘高度变化导致分两段跳动。用一个不可见的输入框提前占住焦点，弹窗出现后自动退出。
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    var sheetReady by remember(request) { mutableStateOf(existing != null) }
+    var holdImeProxy by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(show, existing) {
+        if (!show) {
+            sheetReady = existing != null
+            holdImeProxy = false
+            return@LaunchedEffect
+        }
+        if (existing != null) {
+            sheetReady = true
+            holdImeProxy = false
+            return@LaunchedEffect
+        }
+        holdImeProxy = true
+        val startedAt = SystemClock.uptimeMillis()
+        var lastHeight = -1
+        var lastChangeAt = startedAt
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            val height = imeInsets.getBottom(density)
+            if (height != lastHeight) {
+                lastHeight = height
+                lastChangeAt = now
+            }
+            val settled = height > 0 && now - lastChangeAt >= 90
+            if (settled || now - startedAt >= 600) break
+            delay(16)
+        }
+        sheetReady = true
+        // 占位输入框继续保留到弹窗关闭：NativeTextField 离开组合时会主动收起输入法并清除焦点，
+        // 若此时提前移除会把已交给标题输入框的键盘一并关掉；关闭弹窗时随组合一起释放。
+    }
+    if (show && existing == null && holdImeProxy) {
+        Box(
+            modifier = Modifier
+                .size(1.dp)
+                .graphicsLayer { alpha = 0f },
+        ) {
+            NativeTextField(
+                value = "",
+                onValueChange = {},
+                requestFocus = true,
+                singleLine = true,
+            )
+        }
+    }
+
     BlurBottomSheet(
-        show = show,
+        show = show && sheetReady,
         title = if (level == 0) sheetTitle else "高级选项",
         dimBackground = true,
         // 一级页面高度跟随内容（最下方组件距操作导航栏 30px），二级页面超出屏幕时可上下滑动
@@ -319,6 +401,18 @@ fun TaskEditorSheet(
         contentRecordKey = contentKey,
         contentMustRecord = { scroll.isScrollInProgress },
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val scale = levelScale.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    scaleX = scale
+                    scaleY = scale
+                    val progress = ((scale - 0.94f) / 0.06f).coerceIn(0f, 1f)
+                    alpha = 0.55f + 0.45f * progress
+                },
+        ) {
         SheetFormContent(
             actionBounds = actionBounds,
             scroll = scroll,
@@ -374,6 +468,7 @@ fun TaskEditorSheet(
                             if (panel == TaskOptionPanel.Priority) priorityChosen = true
                             if (panel == TaskOptionPanel.Kind) kindChosen = true
                         },
+                        onCollapse = { expandedPanel = TaskOptionPanel.None },
                         onPrioritySelect = { selected ->
                             priority = selected
                             priorityChosen = true
@@ -390,6 +485,7 @@ fun TaskEditorSheet(
                                     hasTime = false
                                     alarmEnabled = false
                                     linkSystemAlarm = false
+                                    linkSystemCalendar = false
                                     hour = 20
                                     minute = 0
                                 } else if (wasHabit) {
@@ -536,7 +632,7 @@ fun TaskEditorSheet(
                                 )
                                 EditorSwitchRow(
                                     title = "同步到系统闹钟",
-                                    summary = "写入系统时钟 $timeText 闹钟",
+                                    summary = "",
                                     checked = linkSystemAlarm,
                                     onCheckedChange = { linkSystemAlarm = it },
                                 )
@@ -582,7 +678,7 @@ fun TaskEditorSheet(
                             if (!isLongTerm) {
                                 EditorSwitchRow(
                                     title = "精确到时间",
-                                    summary = if (hasTime) "按 ${DateUtils.formatTime(hour, minute)} 判断逾期" else "仅按日期管理",
+                                    summary = "",
                                     checked = hasTime,
                                     onCheckedChange = { checked ->
                                         hasTime = checked
@@ -617,16 +713,20 @@ fun TaskEditorSheet(
                             if (!isLongTerm && hasTime) {
                                 EditorSwitchRow(
                                     title = "同步到系统闹钟",
-                                    summary = if (!alarmEnabled) {
-                                        "先开启到点提醒"
-                                    } else {
-                                        "写入系统时钟 ${DateUtils.formatTime(hour, minute)} 闹钟"
-                                    },
+                                    summary = "",
                                     checked = linkSystemAlarm && alarmEnabled,
                                     onCheckedChange = { linkSystemAlarm = it },
                                     enabled = alarmEnabled,
                                 )
                             }
+
+                            EditorSwitchRow(
+                                title = "同步到系统日历",
+                                summary = "",
+                                checked = linkSystemCalendar && dueDate != null,
+                                onCheckedChange = { linkSystemCalendar = it },
+                                enabled = dueDate != null,
+                            )
                         }
 
                         // ── 分组（标签） ─────────────────────────────────────
@@ -764,6 +864,7 @@ fun TaskEditorSheet(
                     }
                 }
             }
+        }
         }
     }
 

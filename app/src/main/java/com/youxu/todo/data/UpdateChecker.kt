@@ -115,6 +115,20 @@ data class ChangelogEntry(
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v0.1.0-beta12293",
+        date = "2026-12-29",
+        changes = listOf(
+            "浅色模式卡片与控件增加柔和阴影，全局切换与页面转场动画整体放慢",
+            "今日页总结卡片改为浅色上白下蓝、深色上黑下蓝渐变，右侧文件图标改为玻璃进度圆圈",
+            "今日页排序与设置页玻璃材质下拉展开后隐藏原触发按钮，避免与弹层叠字",
+            "全部页搜索按钮反馈裁剪在按钮内，搜索栏改用柔光玻璃；「全部」分类不再展示已完成任务",
+            "新建页优先级 / 任务类型再次点击已选项收起；主页面与高级选项切换改为底部锚点缩放",
+            "新建页弹出前先等待键盘升至最高位再跟随，避免动画分两段跳动",
+            "截止时间移除重复说明文字，新增「同步到系统日历」开关并支持写入、更新与移除系统日程",
+            "日历页默认折叠仅显示当周，左右切换月份按钮改为玻璃材质，收起 / 展开手势更灵敏",
+        ),
+    ),
+    ChangelogEntry(
         version = "v0.1.0-beta12292",
         date = "2026-12-29",
         changes = listOf(
@@ -167,7 +181,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12292"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12293"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()

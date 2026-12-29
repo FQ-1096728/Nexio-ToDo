@@ -37,6 +37,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.youxu.todo.ui.sheets.ConfirmDialog
 import com.youxu.todo.ui.theme.AppMotion
+import com.youxu.todo.ui.theme.appShadow
 
 /** 本页任务批量编辑状态：长按任务卡片进入，单击卡片 / 勾选框切换选中。 */
 @Stable
@@ -115,7 +116,7 @@ fun TaskBatchActionBar(
             fadeOut(animationSpec = AppMotion.exit()),
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().appShadow(),
             insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
         ) {
             Column(

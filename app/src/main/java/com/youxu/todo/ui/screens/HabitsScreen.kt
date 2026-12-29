@@ -43,6 +43,7 @@ import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.ui.components.EmptyStateCard
 import com.youxu.todo.ui.components.HabitCard
 import com.youxu.todo.ui.components.SectionHeader
+import com.youxu.todo.ui.theme.appShadow
 
 /** 打卡页：今日打卡进度、本周累计次数与每个习惯的本周 7 天打卡格。 */
 @Composable
@@ -142,7 +143,7 @@ private fun HabitSummaryCard(
     val scheme = NexioTheme.colorScheme
     val progress = if (scheduledToday == 0) 0f else checkedToday.toFloat() / scheduledToday.toFloat()
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appShadow(),
         insideMargin = PaddingValues(18.dp),
         colors = CardDefaults.defaultColors(
             color = scheme.tertiaryContainer,

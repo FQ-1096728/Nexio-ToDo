@@ -27,6 +27,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +68,7 @@ import com.youxu.todo.ui.components.SectionHeader
 import com.youxu.todo.ui.theme.AppDarkColorScheme
 import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.AppLightColorScheme
+import com.youxu.todo.ui.theme.appShadow
 
 /**
  * 应用个性化二级页：
@@ -251,6 +253,9 @@ private fun GlassMaterialDropdown(
     ) {
         Button(
             onClick = { expanded = !expanded },
+            modifier = Modifier
+                .graphicsLayer { alpha = triggerAlpha }
+                .appShadow(cornerRadius = 17.dp, elevation = 3.dp),
             // 远超半高的圆角会按短边一半收敛为胶囊
             cornerRadius = 48.dp,
             minWidth = 0.dp,
@@ -258,9 +263,10 @@ private fun GlassMaterialDropdown(
             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
             colors = ButtonDefaults.buttonColors(),
         ) {
+            // 展开后整个触发按钮隐藏（保留尺寸占位），与今日页排序按钮保持一致
             GlassMaterialTriggerContent(
                 label = label,
-                contentColor = androidx.compose.material3.LocalContentColor.current.copy(alpha = triggerAlpha),
+                contentColor = androidx.compose.material3.LocalContentColor.current,
             )
         }
         OverlayDropdownPopup(

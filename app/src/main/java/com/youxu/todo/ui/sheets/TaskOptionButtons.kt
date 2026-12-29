@@ -115,6 +115,7 @@ internal fun TaskOptionButtons(
     priorityChosen: Boolean,
     kindChosen: Boolean,
     onExpand: (TaskOptionPanel) -> Unit,
+    onCollapse: () -> Unit,
     onPrioritySelect: (Priority) -> Unit,
     onKindSelect: (TaskKind) -> Unit,
     gap: Dp,
@@ -164,13 +165,19 @@ internal fun TaskOptionButtons(
                 OptionCapsule(
                     width = priorityWidth,
                     background = scheme.secondaryContainer,
-                    expanded = panel == TaskOptionPanel.Priority,
-                    onClick = { onExpand(TaskOptionPanel.Priority) },
+                    onClick = {
+                        if (panel == TaskOptionPanel.Priority) {
+                            onCollapse()
+                        } else {
+                            onExpand(TaskOptionPanel.Priority)
+                        }
+                    },
                 ) {
                     when {
                         panel == TaskOptionPanel.Priority -> PriorityOptions(
                             priority = priority,
                             onSelect = onPrioritySelect,
+                            onCollapse = onCollapse,
                         )
 
                         panel == TaskOptionPanel.Kind -> Icon(
@@ -202,14 +209,20 @@ internal fun TaskOptionButtons(
             OptionCapsule(
                 width = kindWidth,
                 background = scheme.secondaryContainer,
-                expanded = panel == TaskOptionPanel.Kind,
-                onClick = { onExpand(TaskOptionPanel.Kind) },
+                onClick = {
+                    if (panel == TaskOptionPanel.Kind) {
+                        onCollapse()
+                    } else {
+                        onExpand(TaskOptionPanel.Kind)
+                    }
+                },
             ) {
                 when {
                     panel == TaskOptionPanel.Kind -> KindOptions(
                         kind = kind,
                         kinds = kinds,
                         onSelect = onKindSelect,
+                        onCollapse = onCollapse,
                     )
 
                     panel == TaskOptionPanel.Priority -> Icon(
@@ -270,7 +283,6 @@ private fun ChosenLabel(
 private fun OptionCapsule(
     width: Dp,
     background: Color,
-    expanded: Boolean,
     onClick: () -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -280,9 +292,8 @@ private fun OptionCapsule(
             .height(OptionButtonHeight)
             .continuousBackground(background, cornerRadius = OptionButtonRadius)
             .continuousClip(OptionButtonRadius)
-            .then(
-                if (expanded) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick),
-            ),
+            // 展开态点击胶囊空白处也会收起回按钮；选项芯片的点击会先被自身消费
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
         content = content,
     )
@@ -292,6 +303,7 @@ private fun OptionCapsule(
 private fun PriorityOptions(
     priority: Priority,
     onSelect: (Priority) -> Unit,
+    onCollapse: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Row(
@@ -307,7 +319,7 @@ private fun PriorityOptions(
                 text = item.label,
                 color = priorityColor(item),
                 selected = selected,
-                onClick = { onSelect(item) },
+                onClick = { if (selected) onCollapse() else onSelect(item) },
                 selectedBackground = scheme.tertiaryContainer,
             )
         }
@@ -319,6 +331,7 @@ private fun KindOptions(
     kind: TaskKind,
     kinds: List<TaskKind>,
     onSelect: (TaskKind) -> Unit,
+    onCollapse: () -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     Row(
@@ -334,7 +347,7 @@ private fun KindOptions(
                 text = taskKindShortLabel(item),
                 color = taskKindColor(item),
                 selected = selected,
-                onClick = { onSelect(item) },
+                onClick = { if (selected) onCollapse() else onSelect(item) },
                 selectedBackground = scheme.tertiaryContainer,
             )
         }

@@ -45,6 +45,7 @@ import com.youxu.todo.data.Task
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.ui.components.EmptyStateCard
 import com.youxu.todo.ui.components.LongTermCard
+import com.youxu.todo.ui.theme.appShadow
 
 /** 长期目标页：按截止日排序的目标卡片，里程碑勾选直接累计进度。 */
 @Composable
@@ -171,7 +172,7 @@ private fun LongTermSummaryCard(
 ) {
     val scheme = NexioTheme.colorScheme
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appShadow(),
         insideMargin = PaddingValues(18.dp),
         colors = CardDefaults.defaultColors(
             color = scheme.tertiaryContainer,

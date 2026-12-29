@@ -57,6 +57,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.ui.components.TopBarBlurBand
 import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.appContentBackdrop
+import com.youxu.todo.ui.theme.appShadow
 
 /** 新建 / 编辑表单里各组件统一的垂直间距（30 像素，按屏幕密度换算成 dp 使用）。 */
 internal const val SheetVerticalGapPx = 30f
@@ -242,7 +243,7 @@ fun EditorCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appShadow(),
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
     ) {
         Column(
@@ -282,6 +283,7 @@ fun EditorSwitchRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+
         }
         Spacer(Modifier.width(12.dp))
         Switch(

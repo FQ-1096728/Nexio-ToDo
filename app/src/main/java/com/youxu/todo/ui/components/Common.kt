@@ -29,6 +29,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousBackground
 import com.youxu.todo.data.Priority
+import com.youxu.todo.ui.theme.appShadow
 
 /** 优先级对应色：全部取自语义色板，不写死色值。 */
 @Composable
@@ -227,7 +228,7 @@ fun EmptyStateCard(
 ) {
     val scheme = NexioTheme.colorScheme
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appShadow(),
         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 26.dp),
     ) {
         Column(

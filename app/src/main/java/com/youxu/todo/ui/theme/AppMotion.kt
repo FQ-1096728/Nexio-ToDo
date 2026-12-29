@@ -5,6 +5,7 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import com.haooz.nexioui.anim.folmeSpring
 import com.haooz.nexioui.motion.SecondaryPageExitEasing
+import com.haooz.nexioui.navstack.NavTransitionConfig
 
 /**
  * 全应用动画参数的唯一入口 —— 默认使用 NexioUI 提供的动画方案。
@@ -19,15 +20,23 @@ import com.haooz.nexioui.motion.SecondaryPageExitEasing
  */
 object AppMotion {
     /** 轻快入场（底栏切页、局部控件出现）：临界阻尼，无回弹。 */
-    fun <T> enter(): SpringSpec<T> = folmeSpring(damping = 1.0f, response = 0.30f)
+    fun <T> enter(): SpringSpec<T> = folmeSpring(damping = 1.0f, response = 0.42f)
 
     /** 弹性入场（展开 / 折叠 / 形变）：轻微回弹，贴近 NexioUI 卡片弹簧手感。 */
-    fun <T> springy(): SpringSpec<T> = folmeSpring(damping = 0.86f, response = 0.34f)
+    fun <T> springy(): SpringSpec<T> = folmeSpring(damping = 0.86f, response = 0.48f)
 
     /** 跟手吸附（日历收起 / 面板吸附）：只允许极小回弹。 */
-    fun <T> settle(): SpringSpec<T> = folmeSpring(damping = 0.92f, response = 0.30f)
+    fun <T> settle(): SpringSpec<T> = folmeSpring(damping = 0.92f, response = 0.44f)
 
     /** 退出 / 收起：沿用 NexioUI 二级页面退场缓动曲线。 */
-    fun <T> exit(durationMillis: Int = 200): TweenSpec<T> =
+    fun <T> exit(durationMillis: Int = 320): TweenSpec<T> =
         tween(durationMillis = durationMillis, easing = SecondaryPageExitEasing)
+
+    /** 设置等二级页面推入 / 返回转场：比默认更舒缓，保持 NexioUI 缓动曲线。 */
+    fun navTransition(): NavTransitionConfig = NavTransitionConfig(
+        enterMillis = 760,
+        exitMillis = 460,
+        minGestureSettleMillis = 180,
+        minGestureRestoreMillis = 300,
+    )
 }

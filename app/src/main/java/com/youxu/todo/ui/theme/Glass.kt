@@ -1,12 +1,28 @@
 package com.youxu.todo.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.material.NexioMaterialLevel
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.platform.isRenderEffectSupported
 
 /**
  * 全应用玻璃材质的唯一入口 —— 统一使用 SoftGlass 渲染方案。
@@ -70,6 +86,58 @@ object AppGlass {
     @Composable
     fun rememberContentBackdrop(recordScale: Float = CONTENT_RECORD_SCALE): LayerBackdrop =
         rememberLayerBackdrop(recordScale = recordScale)
+}
+
+/**
+ * 应用内联玻璃表面：统一经 SoftGlass 的 [drawBackdrop] 渲染（模糊 + SoftGlass 实时风格 + 主题表面着色），
+ * 供页面里的自定义玻璃形状（如进度圆圈、搜索栏）使用，避免在业务代码里重复拼装着色器参数。
+ * 材质关闭、未挂采样层或设备不支持 RenderEffect 时退化为同形状的纯色表面。
+ *
+ * @param backdrop 采样层；页面内容里的内联玻璃必须传只录纯背景的那一层（baseBackdrop）
+ */
+@Composable
+fun Modifier.appGlassSurface(
+    backdrop: GlassBackdrop?,
+    shape: Shape,
+    containerColor: Color,
+): Modifier {
+    val glassEffectsOn = backdrop != null &&
+        NexioMaterial.glassEffectsEnabled() &&
+        isRenderEffectSupported()
+    if (!glassEffectsOn) return background(containerColor, shape)
+    val isDark = NexioTheme.isDark
+    val blurDp = NexioMaterial.glassBlurDp()
+    val glassStyle = NexioMaterial.chromeGlassStyle(
+        base = NexioGlassStyle,
+        isDark = isDark,
+    )
+    val shapeBlock: () -> Shape = remember(shape) { { shape } }
+    val effects: GlassEffectScope.() -> Unit = remember(blurDp, glassStyle) {
+        {
+            blur(blurDp.dp.toPx())
+            runtimeShaderEffect(
+                key = "NexioTodoGlassSurface",
+                shaderString = SOFT_GLASS_LIVE_SHADER,
+                uniformShaderName = "content",
+            ) {
+                applySoftGlass(
+                    style = glassStyle,
+                    width = size.width,
+                    height = size.height,
+                )
+            }
+        }
+    }
+    val drawSurface: DrawScope.() -> Unit = remember(containerColor) {
+        { drawRect(containerColor) }
+    }
+    return drawBackdrop(
+        backdrop = backdrop!!,
+        shape = shapeBlock,
+        effects = effects,
+        shadow = null,
+        onDrawSurface = drawSurface,
+    )
 }
 
 /**

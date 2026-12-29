@@ -1,5 +1,6 @@
 package com.youxu.todo.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.DpSize
@@ -46,13 +48,15 @@ import com.haooz.nexioui.dropdown.DropdownPanelDragSelectState
 import com.haooz.nexioui.dropdown.OverlayDropdownPopup
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.ArrowUpDown
-import com.haooz.nexioui.icon.extended.Notes
 import com.haooz.nexioui.icon.extended.Ok
+import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.DateUtils
@@ -71,6 +75,9 @@ import com.youxu.todo.ui.components.StatTile
 import com.youxu.todo.ui.components.TaskBatchActionBar
 import com.youxu.todo.ui.components.TaskCard
 import com.youxu.todo.ui.components.rememberTaskBatchState
+import com.youxu.todo.ui.theme.appGlassSurface
+import com.youxu.todo.ui.theme.appShadow
+import com.youxu.todo.ui.theme.todayHeroBrush
 import java.time.LocalDate
 
 /**
@@ -130,6 +137,17 @@ fun TodayScreen(
     val todayTaskItems = overdueTasks + todayTasks
     val todayHabits = data.habits.filter { HabitStats.isScheduled(it, today) }
     val checkedHabits = todayHabits.count { HabitStats.isChecked(it, today) }
+    // 总结卡片右侧进度圈：今日到期任务（含已完成）与今日打卡习惯的综合完成进度
+    val todayAllTasks = data.tasks.filter {
+        it.kind == TaskKind.SIMPLE && it.dueAt != null && TaskStats.isDueToday(it, today)
+    }
+    val todayProgressTotal = todayAllTasks.size + todayHabits.size
+    val todayProgressDone = todayAllTasks.count { it.completed } + checkedHabits
+    val todayProgress = if (todayProgressTotal > 0) {
+        todayProgressDone.toFloat() / todayProgressTotal
+    } else {
+        0f
+    }
     val longTerms = data.tasks
         .filter { it.isLongTerm && !it.completed }
         .sortedWith(compareBy<Task> { it.dueAt ?: Long.MAX_VALUE }.thenBy { it.priority.ordinal })
@@ -166,6 +184,8 @@ fun TodayScreen(
                 overdueCount = overdueTasks.size,
                 checkedHabits = checkedHabits,
                 totalHabits = todayHabits.size,
+                progress = todayProgress,
+                backdrop = inlineBackdrop,
             )
         }
         item(key = "arrange") {
@@ -429,13 +449,20 @@ private fun TodayHeroCard(
     overdueCount: Int,
     checkedHabits: Int,
     totalHabits: Int,
+    progress: Float,
+    backdrop: GlassBackdrop,
 ) {
     val scheme = NexioTheme.colorScheme
+    val heroShape = remember { ContinuousRoundedRectangle(20.dp) }
+    val progressShape = remember { ContinuousRoundedRectangle(26.dp) }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .appShadow(cornerRadius = 20.dp, elevation = 7.dp)
+            .background(todayHeroBrush(), heroShape),
         insideMargin = PaddingValues(18.dp),
         colors = CardDefaults.defaultColors(
-            color = scheme.tertiaryContainer,
+            color = Color.Transparent,
             contentColor = scheme.onSurface,
         ),
     ) {
@@ -464,17 +491,32 @@ private fun TodayHeroCard(
                 )
             }
             Spacer(Modifier.width(10.dp))
+            // 玻璃材质进度圆圈：SoftGlass 玻璃圆底 + NexioUI 圆形进度条 + 完成百分比
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .continuousBackground(scheme.primary.copy(alpha = 0.16f), 18.dp),
+                    .appShadow(cornerRadius = 26.dp, elevation = 4.dp)
+                    .appGlassSurface(
+                        backdrop = backdrop,
+                        shape = progressShape,
+                        containerColor = scheme.surfaceContainer.copy(alpha = 0.62f),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = NexioIcons.Notes,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(26.dp),
+                CircularProgressIndicator(
+                    progress = progress.coerceIn(0f, 1f),
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = scheme.primary,
+                        backgroundColor = scheme.primary.copy(alpha = 0.18f),
+                    ),
+                    strokeWidth = 4.dp,
+                    size = 52.dp,
+                )
+                NexioText(
+                    text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = scheme.primary,
+                    maxLines = 1,
                 )
             }
         }
@@ -547,6 +589,9 @@ private fun TodayArrangeButton(
     ) {
         Button(
             onClick = { expanded = !expanded },
+            modifier = Modifier
+                .graphicsLayer { alpha = triggerAlpha }
+                .appShadow(cornerRadius = 17.dp, elevation = 3.dp),
             // 传入远超半高的圆角，ContinuousRoundedRectangle 会按短边一半收敛成胶囊 / 椭圆
             cornerRadius = 48.dp,
             minWidth = 0.dp,
@@ -554,9 +599,10 @@ private fun TodayArrangeButton(
             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
             colors = ButtonDefaults.buttonColors(),
         ) {
+            // 展开后整个触发按钮整体隐藏（仅保留尺寸占位，避免列表跳动），弹层收起后淡回
             ArrangeTriggerContent(
                 arrange = arrange,
-                contentColor = LocalContentColor.current.copy(alpha = triggerAlpha),
+                contentColor = LocalContentColor.current,
             )
         }
         OverlayDropdownPopup(

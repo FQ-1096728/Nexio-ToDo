@@ -60,6 +60,7 @@ import com.youxu.todo.data.UpdateInstaller
 import com.youxu.todo.data.UpdateSource
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.ui.components.SectionHeader
+import com.youxu.todo.ui.theme.appShadow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -275,7 +276,7 @@ internal fun UpdateSettingsPage(
                 // ── Hero：当前版本 + 主操作 ─────────────────────────────
                 item(key = "update-hero") {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().appShadow(),
                         insideMargin = PaddingValues(0.dp),
                         colors = CardDefaults.defaultColors(color = scheme.primary, contentColor = scheme.onPrimary),
                     ) {

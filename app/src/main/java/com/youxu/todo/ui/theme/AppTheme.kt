@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioLightColorScheme
 import com.haooz.nexioui.theme.NexioTheme
@@ -31,4 +32,20 @@ fun isAppDark(themeMode: ThemeMode): Boolean = when (themeMode) {
 @Composable
 fun appBackgroundBrush(): Brush {
     return SolidColor(NexioTheme.colorScheme.background)
+}
+
+/**
+ * 今日页总结卡片渐变：浅色「上白下蓝」、深色「上黑下蓝」。
+ * 两端颜色均由当前主题语义色派生（背景色 + 主色），不写死色值。
+ */
+@Composable
+fun todayHeroBrush(): Brush {
+    val scheme = NexioTheme.colorScheme
+    val top = scheme.background
+    val bottom = lerp(
+        scheme.background,
+        scheme.primary,
+        if (NexioTheme.isDark) 0.42f else 0.24f,
+    )
+    return Brush.verticalGradient(listOf(top, bottom))
 }

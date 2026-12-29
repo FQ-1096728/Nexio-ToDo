@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -48,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
@@ -57,6 +58,7 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Stopwatch
 import com.haooz.nexioui.icon.extended.Weeks
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -80,11 +82,13 @@ import com.youxu.todo.ui.components.TaskTagRow
 import com.youxu.todo.ui.components.rememberTaskBatchState
 import com.youxu.todo.ui.sheets.DatePickerDialog
 import com.youxu.todo.ui.theme.AppMotion
+import com.youxu.todo.ui.theme.appShadow
 import java.time.LocalDate
 import java.time.YearMonth
 
 private val CalendarExpandedHeight = 328.dp
-private val CalendarCollapsedHeight = 60.dp
+// 折叠态：月份标题(56) + 星期行(24) + 当周一行(40) + 底部留白(8)
+private val CalendarCollapsedHeight = 128.dp
 
 /**
  * 日历页：上方为随下方列表手势收起 / 展开的月历卡片（上划列表收起、顶部下拉展开），
@@ -117,9 +121,9 @@ fun CalendarScreen(
     val visibleMonth = YearMonth.from(LocalDate.ofEpochDay(monthEpochDay))
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // 收起进度：0 = 完整展开，1 = 收成紧凑标题条。
+    // 收起进度：0 = 完整展开，1 = 默认折叠为仅显示当周日期。
     // 只由下方任务列表的滑动手势驱动（NestedScrollConnection），松手后按速度 / 过半弹性吸附到 0 / 1。
-    var collapse by remember { mutableFloatStateOf(0f) }
+    var collapse by remember { mutableFloatStateOf(1f) }
     var listDragging by remember { mutableStateOf(false) }
     var listReleaseVelocity by remember { mutableFloatStateOf(0f) }
     var calendarSettleTick by remember { mutableIntStateOf(0) }
@@ -127,8 +131,8 @@ fun CalendarScreen(
         if (!listDragging && calendarSettleTick > 0) {
             val velocity = listReleaseVelocity
             val target = when {
-                velocity < -900f -> 1f
-                velocity > 900f -> 0f
+                velocity < -350f -> 1f
+                velocity > 350f -> 0f
                 collapse >= 0.5f -> 1f
                 else -> 0f
             }
@@ -142,14 +146,15 @@ fun CalendarScreen(
             }
         }
     }
-    val rangePx = with(density) { (CalendarExpandedHeight - CalendarCollapsedHeight).toPx() }
+    // 手势判定区间缩短为 56dp：轻扫上划即可收起、轻扫下滑即可展开（视觉高度仍按完整区间平滑插值）
+    val gestureRangePx = with(density) { minOf((CalendarExpandedHeight - CalendarCollapsedHeight).toPx(), 56.dp.toPx()) }
     val collapsed = collapse > 0.5f
     val currentHeight = CalendarExpandedHeight -
         (CalendarExpandedHeight - CalendarCollapsedHeight) * collapse
 
     // 列表滑动 → 日历收起 / 展开：列表上滑优先把日历收到底，再继续滚动列表；
     // 列表已在顶部继续下拉时优先把日历展开回完整高度。
-    val calendarScrollConnection = remember(rangePx, listState) {
+    val calendarScrollConnection = remember(gestureRangePx, listState) {
         object : NestedScrollConnection {
             private fun atListTop(): Boolean =
                 listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
@@ -159,17 +164,17 @@ fun CalendarScreen(
                 if (available.y < 0f) {
                     val current = collapse
                     if (current >= 1f) return Offset.Zero
-                    val next = (current - available.y / rangePx).coerceIn(0f, 1f)
+                    val next = (current - available.y / gestureRangePx).coerceIn(0f, 1f)
                     collapse = next
-                    val consumedY = -(next - current) * rangePx
+                    val consumedY = -(next - current) * gestureRangePx
                     return Offset(0f, consumedY)
                 }
                 if (available.y > 0f) {
                     val current = collapse
                     if (current <= 0f || !atListTop()) return Offset.Zero
-                    val next = (current - available.y / rangePx).coerceIn(0f, 1f)
+                    val next = (current - available.y / gestureRangePx).coerceIn(0f, 1f)
                     collapse = next
-                    val consumedY = (current - next) * rangePx
+                    val consumedY = (current - next) * gestureRangePx
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
@@ -183,9 +188,9 @@ fun CalendarScreen(
                 if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
                 val current = collapse
                 if (current <= 0f) return Offset.Zero
-                val next = (current - available.y / rangePx).coerceIn(0f, 1f)
+                val next = (current - available.y / gestureRangePx).coerceIn(0f, 1f)
                 collapse = next
-                val consumedY = (current - next) * rangePx
+                val consumedY = (current - next) * gestureRangePx
                 return Offset(0f, consumedY)
             }
         }
@@ -247,10 +252,13 @@ fun CalendarScreen(
             .padding(top = contentPadding.calculateTopPadding()),
     ) {
         Spacer(Modifier.height(8.dp))
+        val weekStart = selectedDate.minusDays((selectedDate.dayOfWeek.value - 1).toLong())
+        val weekDates = (0L..6L).map { weekStart.plusDays(it) }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .appShadow(cornerRadius = 20.dp, elevation = 6.dp),
             insideMargin = PaddingValues(0.dp),
         ) {
             Column(
@@ -267,21 +275,16 @@ fun CalendarScreen(
                         .height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FlatIconButton(
+                    // 左右切换月份按钮：NexioUI 玻璃图标按钮（内联采样纯背景层，SoftGlass 渲染）
+                    IconButton(
                         onClick = { goToMonth(visibleMonth.minusMonths(1)) },
-                        modifier = Modifier.size(38.dp),
-                        backgroundColor = scheme.secondaryContainer,
-                        cornerRadius = 14.dp,
-                        minWidth = 38.dp,
-                        minHeight = 38.dp,
-                        content = {
-                            Icon(
-                                imageVector = NexioIcons.ChevronBackward,
-                                contentDescription = "上个月",
-                                tint = scheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
+                        backdrop = inlineBackdrop,
+                        icon = NexioIcons.ChevronBackward,
+                        contentDescription = "上个月",
+                        buttonHeight = 38.dp,
+                        iconSize = 18.dp,
+                        iconTint = scheme.onSurface,
+                        performHapticFeedback = false,
                     )
                     Column(
                         modifier = Modifier
@@ -308,21 +311,15 @@ fun CalendarScreen(
                             maxLines = 1,
                         )
                     }
-                    FlatIconButton(
+                    IconButton(
                         onClick = { goToMonth(visibleMonth.plusMonths(1)) },
-                        modifier = Modifier.size(38.dp),
-                        backgroundColor = scheme.secondaryContainer,
-                        cornerRadius = 14.dp,
-                        minWidth = 38.dp,
-                        minHeight = 38.dp,
-                        content = {
-                            Icon(
-                                imageVector = NexioIcons.ChevronForward,
-                                contentDescription = "下个月",
-                                tint = scheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
+                        backdrop = inlineBackdrop,
+                        icon = NexioIcons.ChevronForward,
+                        contentDescription = "下个月",
+                        buttonHeight = 38.dp,
+                        iconSize = 18.dp,
+                        iconTint = scheme.onSurface,
+                        performHapticFeedback = false,
                     )
                 }
 
@@ -353,68 +350,69 @@ fun CalendarScreen(
                     }
                 }
 
-                // ── 月历网格：固定 6 行，保证上滑 / 下滑收起过程高度稳定 ──
-                for (row in 0 until 6) {
-                    Row(
+                // ── 日历网格：展开显示整月固定 6 行，折叠仅显示所选日期所在的一周 ──
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            .graphicsLayer { alpha = (1f - collapse).coerceIn(0f, 1f) },
                     ) {
-                        for (col in 0 until 7) {
-                            val cellIndex = row * 7 + col
-                            val dayNumber = cellIndex - leadingBlanks + 1
-                            Box(
+                        for (row in 0 until 6) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(vertical = 2.dp),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxWidth()
+                                    .height(40.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (dayNumber in 1..daysInMonth) {
-                                    val date = visibleMonth.atDay(dayNumber)
-                                    val isSelected = date == selectedDate
-                                    val isToday = date == today
-                                    val background = when {
-                                        isSelected -> scheme.primary
-                                        isToday -> scheme.primary.copy(alpha = 0.14f)
-                                        else -> Color.Transparent
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .continuousClip(13.dp)
-                                            .continuousBackground(background, 13.dp)
-                                            .clickable { onSelectDate(date) },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        NexioText(
-                                            text = dayNumber.toString(),
-                                            style = NexioTheme.textStyles.footnote1,
-                                            color = when {
-                                                isSelected -> scheme.onPrimary
-                                                isToday -> scheme.primary
-                                                else -> scheme.onSurface
-                                            },
-                                            maxLines = 1,
+                                for (col in 0 until 7) {
+                                    val cellIndex = row * 7 + col
+                                    val dayNumber = cellIndex - leadingBlanks + 1
+                                    if (dayNumber in 1..daysInMonth) {
+                                        CalendarDayCell(
+                                            date = visibleMonth.atDay(dayNumber),
+                                            selectedDate = selectedDate,
+                                            today = today,
+                                            markedDays = markedDays,
+                                            onClick = onSelectDate,
+                                            interactive = !collapsed,
                                         )
-                                        Spacer(Modifier.height(1.dp))
-                                        if (date in markedDays) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(4.dp)
-                                                    .continuousBackground(
-                                                        if (isSelected) scheme.onPrimary else scheme.primary,
-                                                        2.dp,
-                                                    ),
-                                            )
-                                        } else {
-                                            Spacer(Modifier.height(4.dp))
-                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        )
                                     }
                                 }
                             }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .graphicsLayer { alpha = collapse.coerceIn(0f, 1f) },
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        weekDates.forEach { date ->
+                            CalendarDayCell(
+                                date = date,
+                                selectedDate = selectedDate,
+                                today = today,
+                                markedDays = markedDays,
+                                onClick = { picked ->
+                                    val targetMonth = YearMonth.from(picked)
+                                    if (targetMonth != visibleMonth) {
+                                        monthEpochDay = targetMonth.atDay(1).toEpochDay()
+                                    }
+                                    onSelectDate(picked)
+                                },
+                                interactive = collapsed,
+                            )
                         }
                     }
                 }
@@ -577,6 +575,73 @@ fun CalendarScreen(
     )
 }
 
+/** 日历单个日期格子：选中 / 今天底色 + 日期数字 + 有任务或打卡记录时的小圆点。 */
+@Composable
+private fun RowScope.CalendarDayCell(
+    date: LocalDate,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    markedDays: Set<LocalDate>,
+    onClick: (LocalDate) -> Unit,
+    interactive: Boolean,
+) {
+    val scheme = NexioTheme.colorScheme
+    val isSelected = date == selectedDate
+    val isToday = date == today
+    val background = when {
+        isSelected -> scheme.primary
+        isToday -> scheme.primary.copy(alpha = 0.14f)
+        else -> Color.Transparent
+    }
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .padding(vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .continuousClip(13.dp)
+                .continuousBackground(background, 13.dp)
+                .then(
+                    if (interactive) {
+                        Modifier.clickable { onClick(date) }
+                    } else {
+                        Modifier
+                    },
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            NexioText(
+                text = date.dayOfMonth.toString(),
+                style = NexioTheme.textStyles.footnote1,
+                color = when {
+                    isSelected -> scheme.onPrimary
+                    isToday -> scheme.primary
+                    else -> scheme.onSurface
+                },
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(1.dp))
+            if (date in markedDays) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .continuousBackground(
+                            if (isSelected) scheme.onPrimary else scheme.primary,
+                            2.dp,
+                        ),
+                )
+            } else {
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
 /** 日历选中日期的打卡习惯卡片：按钮直接对选中日期打卡 / 取消打卡。 */
 @Composable
 private fun CalendarHabitCard(
@@ -593,7 +658,7 @@ private fun CalendarHabitCard(
 
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appShadow(),
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(

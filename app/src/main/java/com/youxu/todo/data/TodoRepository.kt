@@ -143,7 +143,14 @@ class TodoRepository private constructor(context: Context) {
             task.copy(tags = cleanTags)
         }
         val value = if (prepared.createdAt == 0L) prepared.copy(createdAt = System.currentTimeMillis()) else prepared
-        val exists = current.tasks.any { it.id == value.id }
+        val existing = current.tasks.firstOrNull { it.id == value.id }
+        // 关闭系统日历同步或重新生成事件时，移除旧的系统日历事件
+        if (existing?.systemCalendarEventId != null &&
+            existing.systemCalendarEventId != value.systemCalendarEventId
+        ) {
+            ReminderScheduler.deleteTaskCalendarEvent(appContext, existing.systemCalendarEventId)
+        }
+        val exists = existing != null
         val tasks = if (exists) {
             current.tasks.map { if (it.id == value.id) value else it }
         } else {
@@ -157,6 +164,9 @@ class TodoRepository private constructor(context: Context) {
 
     fun deleteTask(taskId: String) {
         val current = _data.value
+        current.tasks.firstOrNull { it.id == taskId }?.systemCalendarEventId?.let {
+            ReminderScheduler.deleteTaskCalendarEvent(appContext, it)
+        }
         commit(
             newData = current.copy(tasks = current.tasks.filterNot { it.id == taskId }),
             taskIds = listOf(taskId),
@@ -183,6 +193,9 @@ class TodoRepository private constructor(context: Context) {
         if (taskIds.isEmpty()) return
         val ids = taskIds.toSet()
         val current = _data.value
+        current.tasks.filter { it.id in ids }.forEach { task ->
+            ReminderScheduler.deleteTaskCalendarEvent(appContext, task.systemCalendarEventId)
+        }
         commit(
             newData = current.copy(tasks = current.tasks.filterNot { it.id in ids }),
             taskIds = ids,

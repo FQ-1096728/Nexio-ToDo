@@ -51,6 +51,9 @@ data class Task(
     val createdAt: Long = 0L,
     val alarmEnabled: Boolean = false,
     val linkSystemAlarm: Boolean = false,
+    val linkSystemCalendar: Boolean = false,
+    /** 同步到系统日历时写入的日程事件 ID，用于后续更新 / 取消。 */
+    val systemCalendarEventId: Long? = null,
     val milestones: List<Milestone> = emptyList(),
     /** 关联标签名，均来自 [AppData.tags]。 */
     val tags: List<String> = emptyList(),

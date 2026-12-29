@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,14 +44,16 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Layers
 import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
@@ -68,6 +71,8 @@ import com.youxu.todo.ui.components.TaskBatchActionBar
 import com.youxu.todo.ui.components.TaskCard
 import com.youxu.todo.ui.components.rememberTaskBatchState
 import com.youxu.todo.ui.theme.AppMotion
+import com.youxu.todo.ui.theme.appGlassSurface
+import com.youxu.todo.ui.theme.appShadow
 
 /**
  * 全部页：搜索、完成状态筛选与「按标签查看」，统一展示单次任务、长期目标与打卡习惯。
@@ -125,9 +130,9 @@ fun TasksScreen(
     val habits = data.habits
     val hasAnyData = simpleTasks.isNotEmpty() || longTerms.isNotEmpty() || habits.isNotEmpty()
 
+    // 「全部」与「待完成」均不展示已完成事项，已完成只归入「已完成」分类查看
     fun matchStatus(completed: Boolean): Boolean = when (statusIndex) {
-        0 -> true
-        1 -> !completed
+        0, 1 -> !completed
         else -> completed
     }
 
@@ -155,10 +160,16 @@ fun TasksScreen(
     }
 
     val filteredTotal = filteredSimple.size + filteredLong.size + filteredHabits.size
-    val pendingCount = filteredSimple.count { !it.completed } +
-        filteredLong.count { !it.completed } +
-        filteredHabits.count { !HabitStats.isChecked(it, today) }
-    val doneCount = filteredTotal - pendingCount
+    // 汇总统计按当前标签 / 关键词范围计算，不受「全部 / 待完成 / 已完成」分段影响
+    val scopeSimple = simpleTasks.filter { matchTag(it.tags) && matchKeyword(it.title, it.notes, it.tags) }
+    val scopeLong = longTerms.filter { matchTag(it.tags) && matchKeyword(it.title, it.notes, it.tags) }
+    val scopeHabits = habits.filter { matchTag(it.tags) && matchKeyword(it.name, it.note, it.tags) }
+    val pendingCount = scopeSimple.count { !it.completed } +
+        scopeLong.count { !it.completed } +
+        scopeHabits.count { !HabitStats.isChecked(it, today) }
+    val doneCount = scopeSimple.count { it.completed } +
+        scopeLong.count { it.completed } +
+        scopeHabits.count { HabitStats.isChecked(it, today) }
 
     val groups = Priority.entries.map { priority ->
         val tasks = filteredSimple
@@ -200,8 +211,9 @@ fun TasksScreen(
             // ── 顶部控制区：搜索按钮 / 标签按钮 / 状态分段 ──────────────
             item(key = "controls") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // 搜索栏：NexioUI CardExpand 弹性展开（高度弹簧 + 模糊淡入）
+                    // 搜索栏：NexioUI CardExpand 弹性展开（高度弹簧 + 模糊淡入），输入区使用 SoftGlass 玻璃胶囊
                     CardExpand(visible = searchExpanded) {
+                        val searchBarShape = remember { ContinuousRoundedRectangle(24.dp) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -209,23 +221,36 @@ fun TasksScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextField(
-                                value = query,
-                                onValueChange = { if (it.length <= 40) query = it },
-                                modifier = Modifier.weight(1f),
-                                label = "搜索标题、备注或标签",
-                                useLabelAsPlaceholder = true,
-                                singleLine = true,
-                                requestFocus = searchExpanded,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = NexioIcons.Basic.Search,
-                                        contentDescription = null,
-                                        tint = scheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.size(20.dp),
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .appShadow(cornerRadius = 24.dp, elevation = 4.dp)
+                                    .appGlassSurface(
+                                        backdrop = backdrop,
+                                        shape = searchBarShape,
+                                        containerColor = scheme.surfaceContainer.copy(alpha = 0.66f),
                                     )
-                                },
-                            )
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = NexioIcons.Basic.Search,
+                                    contentDescription = null,
+                                    tint = scheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                NativeTextField(
+                                    value = query,
+                                    onValueChange = { if (it.length <= 40) query = it },
+                                    modifier = Modifier.weight(1f),
+                                    hint = "搜索标题、备注或标签",
+                                    textStyle = NexioTheme.textStyles.body1.copy(color = scheme.onSurface),
+                                    singleLine = true,
+                                    requestFocus = searchExpanded,
+                                )
+                            }
                             FlatIconButton(
                                 onClick = { collapseSearch() },
                                 backgroundColor = scheme.secondaryContainer,
@@ -262,8 +287,13 @@ fun TasksScreen(
                                     .graphicsLayer { alpha = (searchButtonWidth / 44.dp).coerceIn(0f, 1f) },
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                // 固定 44dp 内容宽度，避免收缩过程中按钮内容被压扁
-                                Box(modifier = Modifier.width(44.dp)) {
+                                // 固定 44dp 内容宽度并裁剪到圆形范围内：按压放大 / 高光反馈不超出按钮边界
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .continuousClip(22.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     IconButton(
                                         onClick = { searchExpanded = true },
                                         backdrop = backdrop,
@@ -301,7 +331,8 @@ fun TasksScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp),
+                                .padding(top = 8.dp)
+                                .appShadow(),
                             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         ) {
                             FlowRow(

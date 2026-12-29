@@ -1,7 +1,10 @@
 package com.youxu.todo.ui
 
+import android.Manifest
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +54,6 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
-import com.haooz.nexioui.navstack.NavTransitionConfig
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
@@ -143,6 +145,7 @@ fun YouxuApp(
         // 从「发现新版本」弹窗点「前往更新」时，设置页打开后直接进入「软件更新」
         var pendingSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
         val mainTransition = rememberNavTransitionState(initialValue = if (showSettings) 1f else 0f)
+        val navTransition = remember { AppMotion.navTransition() }
         val settingsRoutes = if (showSettings) listOf(SETTINGS_ROUTE) else emptyList()
 
         val tabs = remember {
@@ -266,19 +269,36 @@ fun YouxuApp(
         fun newTaskRequest(kind: TaskKind, defaultDate: LocalDate?): TaskEditorRequest =
             TaskEditorRequest(defaultKind = kind, defaultDate = defaultDate)
 
-        // 保存任务：写库并重排该任务的提醒；单次任务开启「到点提醒 + 同步系统闹钟」时，把同一时刻写入系统时钟应用
-        fun handleSaveTask(task: Task) {
-            repository.upsertTask(task)
-            FeatureLogRecorder.log("保存任务：${task.title}")
-            if (task.alarmEnabled && task.linkSystemAlarm && task.hasTime && !task.completed) {
-                val dueAt = task.dueAt
+        // 写入任务并同步系统闹钟 / 系统日历；日历事件 ID 回写到任务上，便于后续更新或取消
+        fun persistTaskAfterCalendar(task: Task, calendarAllowed: Boolean) {
+            val finalTask = if (task.linkSystemCalendar && task.dueAt != null) {
+                if (calendarAllowed) {
+                    val eventId = ReminderScheduler.upsertTaskCalendarEvent(context, task)
+                    if (eventId != null) {
+                        Toast.makeText(context, "已同步到系统日历", Toast.LENGTH_SHORT).show()
+                        task.copy(linkSystemCalendar = true, systemCalendarEventId = eventId)
+                    } else {
+                        Toast.makeText(context, "未找到可用的系统日历，未能同步", Toast.LENGTH_SHORT).show()
+                        task.copy(linkSystemCalendar = false, systemCalendarEventId = null)
+                    }
+                } else {
+                    Toast.makeText(context, "未授予日历权限，未同步到系统日历", Toast.LENGTH_SHORT).show()
+                    task.copy(linkSystemCalendar = false, systemCalendarEventId = null)
+                }
+            } else {
+                task.copy(linkSystemCalendar = false, systemCalendarEventId = null)
+            }
+            repository.upsertTask(finalTask)
+            FeatureLogRecorder.log("保存任务：${finalTask.title}")
+            if (finalTask.alarmEnabled && finalTask.linkSystemAlarm && finalTask.hasTime && !finalTask.completed) {
+                val dueAt = finalTask.dueAt
                 if (dueAt != null) {
                     val dateTime = DateUtils.toLocalDateTime(dueAt)
                     val placed = ReminderScheduler.placeSystemAlarm(
                         context = context,
                         hour = dateTime.hour,
                         minute = dateTime.minute,
-                        message = "待办：${task.title}",
+                        message = "待办：${finalTask.title}",
                     )
                     Toast.makeText(
                         context,
@@ -292,6 +312,33 @@ fun YouxuApp(
                 }
             }
             taskEditorShow = false
+        }
+
+        var pendingCalendarTask by remember { mutableStateOf<Task?>(null) }
+        val calendarPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) { result ->
+            val pending = pendingCalendarTask
+            pendingCalendarTask = null
+            if (pending != null) {
+                val granted = ReminderScheduler.hasCalendarPermission(context) ||
+                    (result[Manifest.permission.READ_CALENDAR] == true &&
+                        result[Manifest.permission.WRITE_CALENDAR] == true)
+                persistTaskAfterCalendar(pending, granted)
+            }
+        }
+
+        // 保存任务：写库并重排该任务的提醒；开启系统闹钟 / 系统日历时写入对应系统应用
+        fun handleSaveTask(task: Task) {
+            val needsCalendar = task.linkSystemCalendar && task.dueAt != null
+            if (needsCalendar && !ReminderScheduler.hasCalendarPermission(context)) {
+                pendingCalendarTask = task
+                calendarPermissionLauncher.launch(
+                    arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                )
+                return
+            }
+            persistTaskAfterCalendar(task, needsCalendar)
         }
 
         // 保存打卡习惯：写库并重排该习惯的提醒；开启「同步系统闹钟」时，把提醒时刻写入系统时钟应用
@@ -627,7 +674,7 @@ fun YouxuApp(
                     lastPopped = lastPoppedSettings,
                     routeKey = { it },
                     mainTransition = mainTransition,
-                    config = NavTransitionConfig.Default,
+                    config = navTransition,
                     onBack = { closeSettings() },
                 ) { _, _ ->
                     SettingsScreen(

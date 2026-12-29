@@ -76,6 +76,7 @@ import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.ui.components.SectionHeader
 import com.youxu.todo.ui.theme.AppLightColorScheme
 import com.youxu.todo.ui.theme.LocaleController
+import com.youxu.todo.ui.theme.appShadow
 
 private data class ThanksEntry(
     val name: String,
@@ -144,7 +145,7 @@ internal fun AboutSettingsPage(
                     // ── 头部：应用图标 + 名称 + 版本 + 版权 ───────────────────
                     item(key = "about-hero") {
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().appShadow(),
                             insideMargin = PaddingValues(0.dp),
                         ) {
                             Column(

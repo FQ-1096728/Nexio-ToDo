@@ -1,16 +1,24 @@
 package com.youxu.todo.reminder
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
+import android.provider.CalendarContract
+import androidx.core.content.ContextCompat
 import com.youxu.todo.data.AppData
+import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
 import com.youxu.todo.data.Task
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.util.TimeZone
 
 /**
@@ -185,6 +193,91 @@ object ReminderScheduler {
         } catch (_: Exception) {
             false
         }
+    }
+
+    // ───────────────────────────── 系统日历同步 ─────────────────────────────
+
+    /** 是否已同时获得读取与写入系统日历权限。 */
+    fun hasCalendarPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * 将任务写入系统日历（已存在事件则原地更新，否则插入新事件）。
+     * @return 事件 ID；无可用可写日历或未授权时返回 null
+     */
+    fun upsertTaskCalendarEvent(context: Context, task: Task): Long? {
+        if (!hasCalendarPermission(context)) return null
+        val dueAt = task.dueAt ?: return null
+        val resolver = context.contentResolver
+        val dateTime = DateUtils.toLocalDateTime(dueAt)
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.TITLE, task.title.ifBlank { "待办" })
+            put(CalendarContract.Events.DESCRIPTION, task.notes.ifBlank { "来自 Nexio 待办" })
+            put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+            put(CalendarContract.Events.HAS_ALARM, 0)
+            if (task.hasTime) {
+                put(CalendarContract.Events.ALL_DAY, 0)
+                put(CalendarContract.Events.DTSTART, dueAt)
+                put(CalendarContract.Events.DTEND, dueAt + 60L * 60L * 1000L)
+            } else {
+                put(CalendarContract.Events.ALL_DAY, 1)
+                val startUtc = dateTime.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                put(CalendarContract.Events.DTSTART, startUtc)
+                put(CalendarContract.Events.DTEND, startUtc + 24L * 60L * 60L * 1000L)
+                put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+            }
+        }
+        val existingId = task.systemCalendarEventId
+        if (existingId != null) {
+            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId)
+            val updated = runCatching { resolver.update(uri, values, null, null) }.getOrDefault(0)
+            if (updated > 0) return existingId
+        }
+        val calendarId = findWritableCalendarId(context) ?: return null
+        values.put(CalendarContract.Events.CALENDAR_ID, calendarId)
+        return runCatching {
+            resolver.insert(CalendarContract.Events.CONTENT_URI, values)?.let { ContentUris.parseId(it) }
+        }.getOrNull()
+    }
+
+    /** 从系统日历中移除已同步的日程（任务删除 / 关闭同步 / 完成后调用），静默忽略权限或日历缺失。 */
+    fun deleteTaskCalendarEvent(context: Context, eventId: Long?) {
+        if (eventId == null) return
+        runCatching {
+            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
+
+    private fun findWritableCalendarId(context: Context): Long? {
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+            CalendarContract.Calendars.IS_PRIMARY,
+        )
+        val selection = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?"
+        val args = arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString())
+        return runCatching {
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID} ASC",
+            )?.use { cursor ->
+                var fallback: Long? = null
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    if (fallback == null) fallback = id
+                    val primary = if (!cursor.isNull(2)) cursor.getInt(2) else 0
+                    if (primary == 1) return@use id
+                }
+                fallback
+            }
+        }.getOrNull()
     }
 
     private fun statePrefs(context: Context) =

@@ -46,6 +46,7 @@ import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Task
 import com.youxu.todo.data.TaskStats
+import com.youxu.todo.ui.theme.appShadow
 import java.time.LocalDate
 
 /**
@@ -84,7 +85,7 @@ fun TaskCard(
             if (batchMode) onSelectToggle?.invoke() else expanded = !expanded
         },
         onLongPress = onLongClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appShadow(),
         colors = CardDefaults.defaultColors(
             color = if (batchSelected) scheme.tertiaryContainer else scheme.surfaceContainer,
             contentColor = scheme.onSurfaceContainer,
@@ -310,7 +311,7 @@ fun LongTermCard(
             if (batchMode) onSelectToggle?.invoke() else expanded = !expanded
         },
         onLongPress = onLongClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appShadow(),
         colors = CardDefaults.defaultColors(
             color = if (batchSelected) scheme.tertiaryContainer else scheme.surfaceContainer,
             contentColor = scheme.onSurfaceContainer,
