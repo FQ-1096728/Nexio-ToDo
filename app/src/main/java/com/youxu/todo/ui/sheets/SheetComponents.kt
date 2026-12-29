@@ -23,18 +23,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
@@ -54,6 +58,50 @@ import com.youxu.todo.ui.components.TopBarBlurBand
 import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.appContentBackdrop
 
+/** 新建 / 编辑表单里各组件统一的垂直间距（30 像素，按屏幕密度换算成 dp 使用）。 */
+internal const val SheetVerticalGapPx = 30f
+
+/** 顶部操作按钮（关闭 / 返回 / 完成）的底边到弹窗卡片顶边的距离：标题栏 76dp、按钮 42dp 垂直居中。 */
+internal val SheetHeaderActionBottom = 59.dp
+
+/** 30 像素间距在当前屏幕密度下对应的 dp。 */
+@Composable
+internal fun rememberSheetGap(): Dp = with(LocalDensity.current) { SheetVerticalGapPx.toDp() }
+
+/** 新建 / 编辑表单内 [EditorCard] 的垂直间距：默认 12dp，任务新建页统一改为 30px。 */
+val LocalEditorSpacing = compositionLocalOf { 12.dp }
+
+/**
+ * 底部弹窗标题栏上的玻璃图标按钮（关闭 / 返回 / 完成共用）：
+ * 左右两侧按钮尺寸、图标大小与外边距完全一致，保证始终关于页面垂直轴对称。
+ *
+ * @param alwaysGlass true 时常驻玻璃底与阴影（新建 / 编辑页自定义顶部渐进模糊时，
+ *   按钮始终压在模糊带上，不再随 BlurBottomSheet 内置顶栏材质淡入淡出）。
+ */
+@Composable
+fun SheetGlassAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+    alwaysGlass: Boolean = false,
+    iconTint: Color? = null,
+) {
+    val material = LocalSheetTopBarMaterial.current
+    IconButton(
+        onClick = onClick,
+        backdrop = LocalSheetContentBackdrop.current ?: backdrop,
+        icon = icon,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        iconSize = 22.dp,
+        iconTint = iconTint ?: NexioTheme.colorScheme.onSurface,
+        backdropAlpha = if (alwaysGlass) 1f else material.backdropAlpha,
+        shadowAlpha = if (alwaysGlass) 1f else material.shadowAlpha,
+    )
+}
+
 /**
  * 底部弹窗标题栏左侧的玻璃关闭按钮。
  *
@@ -66,17 +114,13 @@ fun SheetCloseAction(
     backdrop: GlassBackdrop,
     alwaysGlass: Boolean = false,
 ) {
-    val material = LocalSheetTopBarMaterial.current
-    IconButton(
-        onClick = onClose,
-        backdrop = LocalSheetContentBackdrop.current ?: backdrop,
+    SheetGlassAction(
         icon = NexioIcons.Close,
         contentDescription = "关闭",
+        onClick = onClose,
+        backdrop = backdrop,
         modifier = Modifier.padding(start = 18.dp),
-        iconSize = 22.dp,
-        iconTint = NexioTheme.colorScheme.onSurface,
-        backdropAlpha = if (alwaysGlass) 1f else material.backdropAlpha,
-        shadowAlpha = if (alwaysGlass) 1f else material.shadowAlpha,
+        alwaysGlass = alwaysGlass,
     )
 }
 
@@ -98,20 +142,32 @@ fun Modifier.trackSheetActionBounds(bounds: SheetActionBounds): Modifier =
 private const val TopBlurExtraPx = 30f
 
 /**
- * 新建 / 编辑弹窗的可滚动表单容器：
+ * 新建 / 编辑弹窗的表单容器：
  * - 底部为 BlurBottomSheet 卡片下移（状态栏高度 + 5dp）导致被窗口裁掉的部分补足安全间距，
  *   保证最后一项（如删除按钮）可以完整滚到可见区域；
- * - 顶部按 NexioUI [ProgressiveBlurTopBar] 做渐进模糊：滚动内容录进私有层 [editorBackdrop]，
+ * - 顶部按 NexioUI [ProgressiveBlurTopBar] 做渐进模糊：内容录进私有层 [editorBackdrop]，
  *   模糊层画在该录制层之外采样它（避免 SoftGlass 自引用），范围从弹窗内容顶边到
- *   「创建 / 保存」按钮底边下方 30px（px 经 density 换算为 dp 传给 height）；
+ *   右上角操作按钮底边下方 30px（px 经 density 换算为 dp 传给 height）；
  * - 无玻璃材质档时改走渐变遮罩（useGradientMask），不采样任何采样层。
+ *
+ * @param scroll 滚动状态；不滚动的一级界面可传 null 或 [scrollable] = false
+ * @param spacing 子组件垂直间距（任务新建页统一传 30px 换算的 dp）
+ * @param topPadding 内容顶部到弹窗卡片顶边的距离
+ * @param bottomPadding 内容底部到操作导航栏之间的留白
+ * @param fillHeight true 时占满可用高度（旧表单一律如此）；false 时按内容高度自适应
+ * @param scrollable 是否允许上下滚动（一级界面关闭，二级界面开启）
  */
 @Composable
 fun SheetFormContent(
     actionBounds: SheetActionBounds,
-    scroll: ScrollState,
+    scroll: ScrollState?,
     recordKey: Any?,
     modifier: Modifier = Modifier,
+    spacing: Dp = 12.dp,
+    topPadding: Dp = 88.dp,
+    bottomPadding: Dp = 24.dp,
+    fillHeight: Boolean = true,
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
@@ -129,30 +185,36 @@ fun SheetFormContent(
     }
     // BlurBottomSheet 把卡片整体下移「状态栏高度 + 5dp」，底部对应被窗口裁掉，这里补回
     val bottomClip = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+    val containerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     Box(
         modifier = modifier
-            .fillMaxSize()
+            .then(containerModifier)
             .onGloballyPositioned { contentTopPx = it.positionInRoot().y },
     ) {
         // 私有采样层：只录滚动表单内容，不含顶部模糊层与标题栏玻璃按钮
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .appContentBackdrop(
-                    backdrop = editorBackdrop,
-                    recordKey = recordKey,
-                    mustRecord = { scroll.isScrollInProgress },
-                ),
+            modifier = containerModifier.appContentBackdrop(
+                backdrop = editorBackdrop,
+                recordKey = recordKey,
+                mustRecord = { scroll?.isScrollInProgress == true },
+            ),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight()
-                    .verticalScroll(scroll)
+                    .then(
+                        if (scrollable && scroll != null) {
+                            Modifier
+                                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                                .verticalScroll(scroll)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
-                    .padding(top = 88.dp, bottom = 24.dp + bottomClip),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(top = topPadding, bottom = bottomPadding + bottomClip),
+                verticalArrangement = Arrangement.spacedBy(spacing),
                 content = content,
             )
         }
@@ -173,7 +235,7 @@ fun SheetFormContent(
     }
 }
 
-/** 底部弹窗内统一的内容卡片：G2 圆角白/深色卡片 + 14dp 内边距 + 12dp 纵向间距。 */
+/** 底部弹窗内统一的内容卡片：G2 圆角白/深色卡片 + 14dp 内边距 + [LocalEditorSpacing] 纵向间距。 */
 @Composable
 fun EditorCard(
     modifier: Modifier = Modifier,
@@ -185,7 +247,7 @@ fun EditorCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalEditorSpacing.current),
             content = content,
         )
     }

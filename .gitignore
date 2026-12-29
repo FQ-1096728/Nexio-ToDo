@@ -18,7 +18,7 @@ local.properties
 *.keystore
 
 # 只保留发布用的最终 APK，回退包与临时产物不入库
-!apk/NexioToDo+v0.1.0-beta1229.apk
+!apk/NexioToDo+v0.1.0-beta12292.apk
 apk/*-prev.apk
 apk/*-rollback*.apk
 apk/*.idsig

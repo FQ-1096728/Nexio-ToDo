@@ -54,7 +54,7 @@ import com.youxu.todo.ui.theme.appBackgroundBrush
 import com.youxu.todo.ui.theme.appContentBackdrop
 
 /** 当前发布版本号（与 app/build.gradle.kts 的 versionName 保持一致）。 */
-internal const val APP_VERSION = "v0.1.0-beta1229"
+internal const val APP_VERSION = "v0.1.0-beta12292"
 
 /** 项目仓库地址。 */
 internal const val PROJECT_REPO_URL = "https://github.com/FQ-1096728/Nexio-ToDo"

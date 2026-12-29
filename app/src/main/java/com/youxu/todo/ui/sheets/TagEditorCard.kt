@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
@@ -35,10 +36,12 @@ fun TagEditorCard(
     onToggleTag: (String) -> Unit,
     onAddTag: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = "标签（可选，可多选）",
+    chipSpacing: Dp = 8.dp,
 ) {
     val scheme = NexioTheme.colorScheme
     EditorCard(modifier = modifier) {
-        FieldLabel(text = "标签（可选，可多选）")
+        FieldLabel(text = title)
         if (availableTags.isEmpty()) {
             NexioText(
                 text = "暂无标签",
@@ -50,7 +53,7 @@ fun TagEditorCard(
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(chipSpacing),
             ) {
                 availableTags.forEach { tag ->
                     SelectableChip(

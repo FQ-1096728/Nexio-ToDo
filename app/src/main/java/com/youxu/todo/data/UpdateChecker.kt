@@ -115,6 +115,17 @@ data class ChangelogEntry(
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v0.1.0-beta12292",
+        date = "2026-12-29",
+        changes = listOf(
+            "新建 / 编辑页顶栏「完成」改为对称玻璃对勾按钮，与左侧关闭 / 返回按钮同高",
+            "新建页垂直间距统一为 30 像素，一级页高度按底部组件距操作导航栏 30 像素自适应",
+            "优先级 / 任务类型改为水平弹性双按钮：点击后展开选项，另一按钮缩为圆形图标",
+            "新建页弹出自动聚焦标题并唤起键盘；备注、截止日期、分组、里程碑、打卡提醒、每周打卡日迁入「高级选项」二级页",
+            "一级页不可滚动、二级页可上下滚动，二级页内容最高点位于顶部返回按钮下方 30 像素",
+        ),
+    ),
+    ChangelogEntry(
         version = "v0.1.0-beta1229",
         date = "2026-12-29",
         changes = listOf(
@@ -156,7 +167,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta1229"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12292"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()
