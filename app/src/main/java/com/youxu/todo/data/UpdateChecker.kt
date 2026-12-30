@@ -88,6 +88,13 @@ data class ChangelogEntry(
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v0.1.1-beta12311",
+        date = "2026-12-30",
+        changes = listOf(
+            "修复了一些bug",
+        ),
+    ),
+    ChangelogEntry(
         version = "v0.1.1-beta12310",
         date = "2026-12-30",
         changes = listOf(
@@ -273,7 +280,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.1-beta12310"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.1-beta12311"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()

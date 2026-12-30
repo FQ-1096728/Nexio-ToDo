@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.DpSize
@@ -51,6 +53,7 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Remove
 import com.haooz.nexioui.icon.extended.Tune
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -313,7 +316,15 @@ fun TaskEditorSheet(
 
     // 自定义 IME 同步抽屉容器（复刻参考软件原理）：测量阶段直接读取 WindowInsets.ime，
     // 键盘每抬起一帧抽屉就同步抬高，不再依赖 BlurBottomSheet 的高度弹簧追 IME padding。
+    // 外层 Box 挂在根层最上方盖住顶栏 / 底栏 / 设置页；内部套一层透明 NexioUI Scaffold 仅作为
+    // 弹层宿主：本编辑器不在主界面 Scaffold 子树内，若没有宿主，周期下拉（DropdownPopupLayout）
+    // 找不到 LocalNexioDialogStates 会直接不渲染，日期 / 时间 / 确认弹窗也只能退回就地绘制。
     Box(modifier = Modifier.fillMaxSize().zIndex(10f)) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { _ ->
     EditorSheetOverlay(
         show = show,
         title = if (level == 0) sheetTitle else "高级选项",
@@ -802,6 +813,7 @@ fun TaskEditorSheet(
             onDismissRequest()
         },
     )
+    }
     }
 }
 

@@ -3,8 +3,8 @@
 基于 **Kotlin + Jetpack Compose + NexioUI** 的本地待办应用：任务与长期目标、标签筛选、月历视图、习惯打卡、到点提醒、柔光玻璃材质、本地备份与 WebDAV 云同步、软件更新。
 
 - 项目仓库：<https://github.com/FQ-1096728/Nexio-ToDo>
-- 当前版本：`v0.1.1-beta12310`（versionCode 23）
-- 发布安装包：[`apk/NexioToDo+v0.1.1-beta12310.apk`](apk/NexioToDo+v0.1.1-beta12310.apk)
+- 当前版本：`v0.1.1-beta12311`（versionCode 24）
+- 发布安装包：[`apk/NexioToDo+v0.1.1-beta12311.apk`](apk/NexioToDo+v0.1.1-beta12311.apk)
 - GitHub Releases：<https://github.com/FQ-1096728/Nexio-ToDo/releases>
 - 开源协议：[Apache License 2.0](LICENSE)
 
