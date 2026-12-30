@@ -1,9 +1,6 @@
 package com.youxu.todo.ui.sheets
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,10 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.blurbottomsheet.BackdropHolder
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
@@ -38,15 +32,14 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
-import com.haooz.softglass.shape.ContinuousCapsule
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
 import com.youxu.todo.data.cleanTagName
 import com.youxu.todo.data.newId
 import com.youxu.todo.ui.components.FieldLabel
-import com.youxu.todo.ui.components.SelectableChip
+import com.youxu.todo.ui.components.OptionChoiceButton
 
-/** 打卡习惯编辑器（底部玻璃弹窗）：名称、备注、每周计划日、提醒时间与系统闹钟联动。 */
+/** 打卡习惯编辑器（底部玻璃弹窗）：名称、备注、打卡周期、提醒时间与系统闹钟联动。 */
 @Composable
 fun HabitEditorSheet(
     show: Boolean,
@@ -227,43 +220,31 @@ fun HabitEditorSheet(
                 onAddTag = addTagFromInput,
             )
 
-            // ── 每周计划 ─────────────────────────────────────────────
+            // ── 打卡周期 ─────────────────────────────────────────────
             EditorCard {
-                FieldLabel(text = "每周打卡日")
+                FieldLabel(text = "打卡周期选择")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     (1..7).forEach { day ->
                         val selected = day in weekdays
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .background(
-                                    color = if (selected) scheme.primary else scheme.secondaryContainer,
-                                    shape = ContinuousCapsule,
-                                )
-                                .clip(ContinuousCapsule)
-                                .clickable(role = Role.Checkbox) {
-                                    weekdays = if (selected) weekdays - day else weekdays + day
-                                    if (weekdays.isNotEmpty()) weekdayError = false
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = DateUtils.weekdayShort(day),
-                                style = NexioTheme.textStyles.subtitle,
-                                color = if (selected) scheme.onPrimary else scheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
+                        OptionChoiceButton(
+                            text = DateUtils.weekdayShort(day),
+                            selected = selected,
+                            onClick = {
+                                weekdays = if (selected) weekdays - day else weekdays + day
+                                if (weekdays.isNotEmpty()) weekdayError = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SelectableChip(
+                    OptionChoiceButton(
                         text = "每天",
                         selected = weekdays.size == 7,
                         onClick = {
@@ -272,7 +253,7 @@ fun HabitEditorSheet(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    SelectableChip(
+                    OptionChoiceButton(
                         text = "工作日",
                         selected = weekdays == (1..5).toSet(),
                         onClick = {
@@ -281,7 +262,7 @@ fun HabitEditorSheet(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    SelectableChip(
+                    OptionChoiceButton(
                         text = "周末",
                         selected = weekdays == setOf(6, 7),
                         onClick = {

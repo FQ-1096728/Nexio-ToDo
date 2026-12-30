@@ -37,7 +37,6 @@ import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
 import com.youxu.todo.data.HabitStats
-import com.youxu.todo.ui.theme.appShadow
 import java.time.LocalDate
 
 /**
@@ -63,7 +62,7 @@ fun HabitCard(
 
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().appShadow(),
+        modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(

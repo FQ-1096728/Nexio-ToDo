@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.theme.NexioTheme
@@ -68,6 +69,8 @@ fun TopBarBlurBand(
     useGradientMask: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
+    // 渐进模糊样式：默认样式（AGSL 逐像素渐变）/ COUI 样式（两遍可变半径高斯），由应用个性化页设置
+    val fakeProgressiveBlur = LocalUseFakeProgressiveBlur.current
     ProgressiveBlurTopBar(
         backdrop = backdrop,
         modifier = modifier,
@@ -75,7 +78,7 @@ fun TopBarBlurBand(
         tintIntensity = tintIntensity,
         tintColor = tintColor,
         blurAlpha = blurAlpha,
-        useFakeProgressiveBlur = false,
+        useFakeProgressiveBlur = fakeProgressiveBlur,
         useGradientMask = useGradientMask,
         content = content,
     )

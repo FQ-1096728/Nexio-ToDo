@@ -1,12 +1,14 @@
 package com.youxu.todo.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +31,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -58,6 +65,9 @@ import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.continuousBackground
+import com.haooz.softglass.shape.continuousBorder
+import com.haooz.softglass.shape.continuousClip
+import com.youxu.todo.R
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
@@ -77,7 +87,7 @@ import com.youxu.todo.ui.components.TaskCard
 import com.youxu.todo.ui.components.rememberTaskBatchState
 import com.youxu.todo.ui.theme.appGlassSurface
 import com.youxu.todo.ui.theme.appShadow
-import com.youxu.todo.ui.theme.todayHeroBrush
+import com.youxu.todo.ui.theme.todayDecorPalette
 import java.time.LocalDate
 
 /**
@@ -453,97 +463,223 @@ private fun TodayHeroCard(
     backdrop: GlassBackdrop,
 ) {
     val scheme = NexioTheme.colorScheme
+    val isDark = NexioTheme.isDark
+    val palette = todayDecorPalette()
     val heroShape = remember { ContinuousRoundedRectangle(20.dp) }
-    val progressShape = remember { ContinuousRoundedRectangle(26.dp) }
+    // 浅色：纯白毛玻璃 + 橙色弥散圆；深色：纯黑底 + 月面图片 + 整卡深度毛玻璃蒙版
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .appShadow(cornerRadius = 20.dp, elevation = 7.dp)
+        .appGlassSurface(
+            backdrop = backdrop,
+            shape = heroShape,
+            containerColor = palette.cardBackground.copy(alpha = if (isDark) 0.90f else 0.62f),
+            cornerRadius = 20.dp,
+        )
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .appShadow(cornerRadius = 20.dp, elevation = 7.dp)
-            .background(todayHeroBrush(), heroShape),
-        insideMargin = PaddingValues(18.dp),
+        modifier = cardModifier,
+        insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
             color = Color.Transparent,
             contentColor = scheme.onSurface,
         ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                NexioText(
-                    text = "${today.monthValue}月${today.dayOfMonth}日 · ${DateUtils.weekdayLong(today.dayOfWeek.value)}",
-                    style = NexioTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(4.dp))
-                NexioText(
-                    text = greeting,
-                    style = NexioTheme.textStyles.title3,
-                    color = scheme.onSurface,
-                )
-                Spacer(Modifier.height(4.dp))
-                NexioText(
-                    text = when {
-                        overdueCount > 0 -> "已逾期 $overdueCount 项"
-                        todayCount > 0 -> "今日待办 $todayCount 项"
-                        else -> "今日无待办"
-                    },
-                    style = NexioTheme.textStyles.body2,
-                    color = scheme.onSurfaceVariantSummary,
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            // 玻璃材质进度圆圈：SoftGlass 玻璃圆底 + NexioUI 圆形进度条 + 完成百分比
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .appShadow(cornerRadius = 26.dp, elevation = 4.dp)
-                    .appGlassSurface(
-                        backdrop = backdrop,
-                        shape = progressShape,
-                        containerColor = scheme.surfaceContainer.copy(alpha = 0.62f),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    progress = progress.coerceIn(0f, 1f),
-                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = scheme.primary,
-                        backgroundColor = scheme.primary.copy(alpha = 0.18f),
-                    ),
-                    strokeWidth = 4.dp,
-                    size = 52.dp,
-                )
-                NexioText(
-                    text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.primary,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .continuousClip(20.dp),
         ) {
-            StatTile(
-                label = "今日待办",
-                value = todayCount.toString(),
-                valueColor = scheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "已逾期",
-                value = overdueCount.toString(),
-                valueColor = if (overdueCount > 0) scheme.error else scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                label = "今日打卡",
-                value = "$checkedHabits/$totalHabits",
-                valueColor = scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            if (isDark) {
+                // 深色模式：月面图片按比例缩放居中，叠整卡毛玻璃模糊蒙版
+                Box(modifier = Modifier.matchParentSize()) {
+                    Image(
+                        painter = painterResource(R.drawable.moon_dark_side),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(0.87f)
+                            .aspectRatio(16f / 9f),
+                    )
+                    LunarDarkFrostOverlay(modifier = Modifier.matchParentSize())
+                }
+            } else {
+                // 浅色模式右上角橙色（#FFBF52）弥散模糊圆
+                TodayHeroDecor(modifier = Modifier.matchParentSize())
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        NexioText(
+                            text = "${today.monthValue}月${today.dayOfMonth}日 · ${DateUtils.weekdayLong(today.dayOfWeek.value)}",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        NexioText(
+                            text = greeting,
+                            style = NexioTheme.textStyles.title3,
+                            color = scheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        NexioText(
+                            text = when {
+                                overdueCount > 0 -> "已逾期 $overdueCount 项"
+                                todayCount > 0 -> "今日待办 $todayCount 项"
+                                else -> "今日无待办"
+                            },
+                            style = NexioTheme.textStyles.body2,
+                            color = scheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    // 透明中心进度圈：加宽 NexioUI 圆形进度条 + 完成百分比（无底膜，中心透出卡片背景）
+                    Box(
+                        modifier = Modifier.size(52.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            progress = progress.coerceIn(0f, 1f),
+                            colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                foregroundColor = scheme.primary,
+                                backgroundColor = scheme.primary.copy(alpha = 0.18f),
+                            ),
+                            strokeWidth = 7.dp,
+                            size = 52.dp,
+                        )
+                        NexioText(
+                            text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                            style = NexioTheme.textStyles.footnote2,
+                            color = scheme.primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatTile(
+                        label = "今日待办",
+                        value = todayCount.toString(),
+                        valueColor = scheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatTile(
+                        label = "已逾期",
+                        value = overdueCount.toString(),
+                        valueColor = if (overdueCount > 0) scheme.error else scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatTile(
+                        label = "今日打卡",
+                        value = "$checkedHabits/$totalHabits",
+                        valueColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (isDark) {
+                // 玻璃边缘内高光（细亮边，保留毛玻璃边缘层次）
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .continuousBorder(
+                            width = 1.dp,
+                            color = palette.lunarHighland.copy(alpha = 0.10f),
+                            cornerRadius = 20.dp,
+                        ),
+                )
+            }
         }
+    }
+}
+
+/**
+ * 今日页总结卡片浅色模式背景装饰：右上角橙色（#FFBF52）圆，径向渐变向四周弥散淡出。
+ * 只使用主题层 [todayDecorPalette] 提供的配色与圆心位置。
+ */
+@Composable
+private fun TodayHeroDecor(modifier: Modifier = Modifier) {
+    val palette = todayDecorPalette()
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val base = minOf(w, h)
+        val center = Offset(w * palette.circleCenterX, h * palette.circleCenterY)
+        val radius = base * 0.80f
+        // 径向渐变 + 多段透明衰减模拟弥散模糊圆
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.00f to palette.diffuseCircle.copy(alpha = 0.95f),
+                0.30f to palette.diffuseCircle.copy(alpha = 0.82f),
+                0.58f to palette.diffuseCircle.copy(alpha = 0.42f),
+                0.82f to palette.diffuseCircle.copy(alpha = 0.12f),
+                1.00f to palette.diffuseCircle.copy(alpha = 0f),
+                center = center,
+                radius = radius,
+            ),
+            radius = radius,
+            center = center,
+        )
+    }
+}
+
+/**
+ * 今日页总结卡片深色模式整卡毛玻璃蒙版：
+ * 月面图片本身已预模糊（API 26+ 统一深度模糊效果），此处叠加暗色磨砂着色、
+ * 左上柔光与右下压暗，形成整张背景的毛玻璃模糊蒙版（非单独圆圈）。
+ * 配色只取自主题层 [todayDecorPalette]。
+ */
+@Composable
+private fun LunarDarkFrostOverlay(modifier: Modifier = Modifier) {
+    val palette = todayDecorPalette()
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val light = palette.lunarHighland
+        val shadow = palette.lunarMaria
+        val tint = palette.lunarTint
+        val diagonal = maxOf(w, h)
+        // 左上柔光：毛玻璃表面受光
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to light.copy(alpha = 0.13f),
+                0.46f to Color.Transparent,
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.10f, -h * 0.18f),
+                radius = diagonal * 1.25f,
+            ),
+        )
+        // 右下压暗：保留更多黑色月暗面
+        drawRect(
+            brush = Brush.radialGradient(
+                0.00f to shadow.copy(alpha = 0.60f),
+                0.60f to Color.Transparent,
+                1.00f to Color.Transparent,
+                center = Offset(w * 0.94f, h * 1.08f),
+                radius = diagonal * 1.15f,
+            ),
+        )
+        // 整卡暗色磨砂着色：左上微亮 → 中部 → 右下接近纯黑
+        drawRect(
+            brush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.00f to tint.copy(alpha = 0.56f),
+                    0.46f to tint.copy(alpha = 0.64f),
+                    1.00f to shadow.copy(alpha = 0.80f),
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            ),
+        )
     }
 }
 

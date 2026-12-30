@@ -78,7 +78,7 @@ import com.youxu.todo.ui.theme.appShadow
  * 全部页：搜索、完成状态筛选与「按标签查看」，统一展示单次任务、长期目标与打卡习惯。
  *
  * 顶部控制区（需求：搜索栏改按钮并弹性展开、标签按钮放大成卡片）：
- * - 收起态一行并排：玻璃搜索按钮 + 玻璃标签按钮 + 全部 / 待完成 / 已完成 分段选项；
+ * - 收起态一行并排：玻璃搜索按钮 + 玻璃标签按钮 + 待完成 / 已完成 分段选项；
  * - 点击搜索按钮：搜索栏由 NexioUI [CardExpand] 在顶部弹性展开，搜索按钮宽度弹簧收缩为 0，
  *   标签按钮与状态选项被挤到搜索栏下方；关闭或按返回键收起并清空关键词；
  * - 点击标签按钮：其下方由 [CardExpand] 弹性展开标签选择卡片（全部标签 + 各标签芯片 + 管理标签入口）。
@@ -130,9 +130,10 @@ fun TasksScreen(
     val habits = data.habits
     val hasAnyData = simpleTasks.isNotEmpty() || longTerms.isNotEmpty() || habits.isNotEmpty()
 
-    // 「全部」与「待完成」均不展示已完成事项，已完成只归入「已完成」分类查看
-    fun matchStatus(completed: Boolean): Boolean = when (statusIndex) {
-        0, 1 -> !completed
+    // 状态分段仅保留「待完成 / 已完成」：待完成不展示已完成事项，已完成只展示已完成事项
+    val effectiveStatusIndex = statusIndex.coerceIn(0, 1)
+    fun matchStatus(completed: Boolean): Boolean = when (effectiveStatusIndex) {
+        0 -> !completed
         else -> completed
     }
 
@@ -160,7 +161,7 @@ fun TasksScreen(
     }
 
     val filteredTotal = filteredSimple.size + filteredLong.size + filteredHabits.size
-    // 汇总统计按当前标签 / 关键词范围计算，不受「全部 / 待完成 / 已完成」分段影响
+    // 汇总统计按当前标签 / 关键词范围计算，不受「待完成 / 已完成」分段影响
     val scopeSimple = simpleTasks.filter { matchTag(it.tags) && matchKeyword(it.title, it.notes, it.tags) }
     val scopeLong = longTerms.filter { matchTag(it.tags) && matchKeyword(it.title, it.notes, it.tags) }
     val scopeHabits = habits.filter { matchTag(it.tags) && matchKeyword(it.name, it.note, it.tags) }
@@ -316,11 +317,11 @@ fun TasksScreen(
                             buttonHeight = 44.dp,
                             iconTint = if (tagExpanded || selectedTag != null) scheme.primary else scheme.onSurface,
                         )
-                        // 全部 / 待完成 / 已完成（NexioUI 玻璃分段控件）
+                        // 待完成 / 已完成（NexioUI 玻璃分段控件，已移除「全部」选项）
                         SegmentedControl(
-                            options = listOf("全部", "待完成", "已完成"),
-                            selectedIndex = statusIndex,
-                            onSelect = { statusIndex = it },
+                            options = listOf("待完成", "已完成"),
+                            selectedIndex = effectiveStatusIndex,
+                            onSelect = { statusIndex = it.coerceIn(0, 1) },
                             backdrop = backdrop,
                             modifier = Modifier.weight(1f),
                         )

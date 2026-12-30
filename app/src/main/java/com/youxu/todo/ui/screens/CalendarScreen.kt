@@ -658,7 +658,7 @@ private fun CalendarHabitCard(
 
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().appShadow(),
+        modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(

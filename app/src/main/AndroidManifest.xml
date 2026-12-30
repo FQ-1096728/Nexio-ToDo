@@ -3,13 +3,11 @@
 
     <!-- 到点提醒通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 精确到点的任务 / 打卡提醒 -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 后台省电策略：不再申请精确闹钟权限，提醒统一走非精确闹钟由系统合并唤醒 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- 重启后重新排程提醒 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- WebDAV 云同步（用户自建服务器 / 网盘） -->
     <uses-permission android:name="android.permission.INTERNET" />

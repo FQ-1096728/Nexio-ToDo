@@ -8,11 +8,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /**
  * 浅色模式下的统一柔和阴影；深色模式保持无阴影，避免黑底上出现脏边。
- * 形状统一使用 G2 连续圆角，与卡片自身裁切轮廓保持一致。
+ * 形状统一使用 G2 连续圆角，与卡片自身裁切轮​廓保持一致。
  */
 @Composable
 fun Modifier.appShadow(
@@ -20,7 +19,9 @@ fun Modifier.appShadow(
     elevation: Dp = 6.dp,
 ): Modifier {
     if (NexioTheme.isDark) return this
-    val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
+    val shape = remember(cornerRadius) {
+        com.haooz.softglass.shape.ContinuousRoundedRectangle(cornerRadius)
+    }
     return this.shadow(
         elevation = elevation,
         shape = shape,

@@ -169,6 +169,8 @@ fun SheetFormContent(
     bottomPadding: Dp = 24.dp,
     fillHeight: Boolean = true,
     scrollable: Boolean = true,
+    /** 是否补足 BlurBottomSheet 卡片整体下移（状态栏 + 5dp）被窗口裁掉的部分；自定义 IME 抽屉容器不需要。 */
+    compensateSheetOffset: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
@@ -184,8 +186,12 @@ fun SheetFormContent(
     } else {
         0.dp
     }
-    // BlurBottomSheet 把卡片整体下移「状态栏高度 + 5dp」，底部对应被窗口裁掉，这里补回
-    val bottomClip = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+    // BlurBottomSheet 把卡片整体下移「状态栏高度 + 5dp」，底部对应被窗口裁掉，这里补回（自定义抽屉容器无需补）
+    val bottomClip = if (compensateSheetOffset) {
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 5.dp
+    } else {
+        0.dp
+    }
     val containerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     Box(
         modifier = modifier

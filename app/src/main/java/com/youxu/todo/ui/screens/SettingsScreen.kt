@@ -10,6 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.haooz.nexioui.motion.ArcBendAxis
+import com.haooz.nexioui.motion.ArcBendShape
+import com.haooz.nexioui.motion.arcBend
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NavTransitionConfig
@@ -20,6 +23,8 @@ import com.youxu.todo.data.AppData
 import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.ui.theme.AppGlass
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** 设置页内的页面：一级菜单 + 二级页面（含关于应用里的开源协议 / 隐私政策文档页）。 */
 enum class SettingsPage(val title: String) {
@@ -27,6 +32,8 @@ enum class SettingsPage(val title: String) {
     PERSONALIZATION("应用个性化"),
     BACKUP("备份与同步"),
     UPDATE("软件更新"),
+    UPDATE_PREFS("更新设置"),
+    CHANGELOG("更新日志"),
     ABOUT("关于应用"),
     LICENSE("开源协议"),
     PRIVACY("隐私政策"),
@@ -57,11 +64,15 @@ fun SettingsScreen(
     var lastPopped by remember { mutableStateOf<String?>(null) }
     val stack = remember(stackKey) { stackKey.split(',').filter { it.isNotBlank() } }
     val transition = rememberNavTransitionState(initialValue = if (stack.isNotEmpty()) 1f else 0f)
+    // 栈顶转场进度（0..1）：供更新页 → 更新日志的弧形弯折动画与页面栈滑动同步
+    val stackTransition = rememberNavTransitionState(initialValue = 1f)
 
     // 每层页面各自的内容采样层（统一由 AppGlass 创建：SoftGlass 半分辨率录制）
     val personalizationBackdrop = AppGlass.rememberContentBackdrop()
     val backupBackdrop = AppGlass.rememberContentBackdrop()
     val updateBackdrop = AppGlass.rememberContentBackdrop()
+    val updatePrefsBackdrop = AppGlass.rememberContentBackdrop()
+    val changelogBackdrop = AppGlass.rememberContentBackdrop()
     val aboutBackdrop = AppGlass.rememberContentBackdrop()
     val licenseBackdrop = AppGlass.rememberContentBackdrop()
     val privacyBackdrop = AppGlass.rememberContentBackdrop()
@@ -109,6 +120,7 @@ fun SettingsScreen(
             lastPopped = lastPopped,
             routeKey = { it },
             mainTransition = transition,
+            transitionState = stackTransition,
             config = NavTransitionConfig.Default,
             onBack = { pop() },
         ) { _, routeKey ->
@@ -132,7 +144,38 @@ fun SettingsScreen(
                     repository = repository,
                     backdrop = updateBackdrop,
                     onBack = { pop() },
+                    onOpenPreferences = { push(SettingsPage.UPDATE_PREFS) },
+                    onOpenChangelog = { push(SettingsPage.CHANGELOG) },
                 )
+
+                SettingsPage.UPDATE_PREFS.name -> UpdatePreferencesPage(
+                    data = data,
+                    repository = repository,
+                    backdrop = updatePrefsBackdrop,
+                    onBack = { pop() },
+                )
+
+                SettingsPage.CHANGELOG.name -> {
+                    // 更新页进入更新日志：在页面栈滑入的同时做 NexioUI 弧形弯折（Modifier.arcBend），
+                    // 幅度随栈转场进度按 sin(πp) 起落，落定后自动归零；不支持 AGSL 的设备自动退化为普通滑入。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .arcBend(
+                                shape = ArcBendShape.InwardOutward,
+                                amplitude = {
+                                    val p = stackTransition.value.coerceIn(0f, 1f)
+                                    0.35f * sin(PI.toFloat() * p)
+                                },
+                                axis = ArcBendAxis.Vertical,
+                            ),
+                    ) {
+                        ChangelogPage(
+                            backdrop = changelogBackdrop,
+                            onBack = { pop() },
+                        )
+                    }
+                }
 
                 SettingsPage.ABOUT.name -> AboutSettingsPage(
                     data = data,
@@ -140,7 +183,6 @@ fun SettingsScreen(
                     backdrop = aboutBackdrop,
                     onBack = { pop() },
                     onOpenDocument = { target -> push(target) },
-                    onOpenUpdate = { push(SettingsPage.UPDATE) },
                 )
 
                 SettingsPage.LICENSE.name -> SettingsDocumentPage(

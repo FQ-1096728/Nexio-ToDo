@@ -2,10 +2,10 @@ package com.youxu.todo.ui
 
 import android.Manifest
 import android.content.Context
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,11 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.material.LocalMaterialNoneEnabled
 import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur
+import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.bottombar.BottomBar
 import com.haooz.nexioui.bottombar.BottomBarDefaults
@@ -73,14 +74,19 @@ import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.data.UpdateCheckResult
 import com.youxu.todo.data.UpdateChecker
 import com.youxu.todo.data.UpdateSource
+import com.youxu.todo.data.hapticFeedbackEnabled
+import com.youxu.todo.data.predictiveBackEnabled
 import com.youxu.todo.diag.CrashDiagnostics
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.diag.StartupNotice
 import com.youxu.todo.reminder.ReminderScheduler
 import com.youxu.todo.ui.components.BlurredTopBar
+import com.youxu.todo.ui.components.HorizontalPageSwitch
 import com.youxu.todo.ui.components.StartupNoticeDialog
+import com.youxu.todo.ui.components.rememberPageSwitchState
 import com.youxu.todo.ui.components.UpdateFoundDialog
 import com.youxu.todo.ui.screens.CalendarScreen
+import com.youxu.todo.ui.screens.OnboardingScreen
 import com.youxu.todo.ui.screens.SettingsPage
 import com.youxu.todo.ui.screens.SettingsScreen
 import com.youxu.todo.ui.screens.TasksScreen
@@ -92,11 +98,11 @@ import com.youxu.todo.ui.sheets.TaskEditorRequest
 import com.youxu.todo.ui.sheets.TaskEditorSheet
 import com.youxu.todo.ui.theme.AppDarkColorScheme
 import com.youxu.todo.ui.theme.AppGlass
-import com.youxu.todo.ui.theme.AppLightColorScheme
 import com.youxu.todo.ui.theme.AppMotion
 import com.youxu.todo.ui.theme.appBackgroundBrush
 import com.youxu.todo.ui.theme.appContentBackdrop
 import com.youxu.todo.ui.theme.isAppDark
+import com.youxu.todo.ui.theme.rememberAppThemeColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -107,7 +113,7 @@ private const val SETTINGS_ROUTE = "settings"
  * - 最外层 [NexioTheme]（深浅色由设置决定，支持跟随系统）；
  * - 页面内容采样层 backdrop 只包「背景 + 当前页内容」，玻璃浮层（顶栏按钮 / 底栏 / 新建按钮 / 弹层）在层外采样；
  * - 页面内联玻璃（分段控件、全部页按标签查看按钮）采纯背景层 baseBackdrop，避免采到包含自己的内容层造成 RenderNode 自引用；
- * - 主页面为 NexioUI [Scaffold]：折叠顶栏 + 玻璃底栏（右侧融合新建按钮）+ 「今日 / 全部 / 日历」三页签 [HorizontalPager]（支持左右滑动切换）；
+ * - 主页面为 NexioUI [Scaffold]：折叠顶栏 + 玻璃底栏（右侧融合新建按钮）+ 「今日 / 全部 / 日历」三页签横向页面切换（底栏点击与左右滑动使用两套独立动画）；
  * - 设置页通过 NexioUI [NexioNavStack] 推入 / 返回，使用独立采样层 settingsBackdrop；
  * - 任务 / 习惯编辑器、标签管理弹窗与嵌套选择弹窗都声明在 Scaffold 内容槽内，注册进它的弹层宿主，保证盖住底栏与顶栏。
  */
@@ -122,10 +128,23 @@ fun YouxuApp(
     var notice by remember { mutableStateOf(startupNotice) }
     val frameMarker = remember { FirstFrameMarker() }
 
-    // 背景色覆写：浅色纯白、深色纯黑；其余语义色沿用 NexioUI 默认配色
+    // 全局触感反馈开关：关闭后屏蔽全 App 震动（NexioUI 组件同样读 LocalHapticFeedback）
+    val systemHaptic = LocalHapticFeedback.current
+    val hapticOn = data.settings.hapticFeedbackEnabled
+    val gatedHaptic = remember(systemHaptic, hapticOn) {
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                if (hapticOn) systemHaptic.performHapticFeedback(hapticFeedbackType)
+            }
+        }
+    }
+    // 配色：默认浅色纯白 / 深色纯黑；开启莫奈取色且 Android 12+ 时使用系统壁纸动态色板
+    val themeColors = rememberAppThemeColors(isDark = isDark, monetEnabled = data.settings.monetColor)
+
     NexioTheme(
-        isDark = isDark,
-        colorScheme = if (isDark) AppDarkColorScheme else AppLightColorScheme,
+        isDark = themeColors.isDark,
+        colorScheme = themeColors.colorScheme,
+        isDynamicColor = themeColors.isDynamicColor,
     ) {
         val scheme = NexioTheme.colorScheme
         // 读取材质档位：无材质时不挂采样层，省掉整页离屏录制与采样开销
@@ -156,50 +175,57 @@ fun YouxuApp(
             )
         }
         val tabTitles = remember { listOf("今日", "全部", "日历") }
-        // 三页签共用 HorizontalPager：左右滑动由手势驱动；底栏 / 标签弹窗点击直接切页并播放轻量入场动画。
-        // targetPage 在程序化切换时立即指向目标页，滑动时在越过翻页阈值后跟随，用于顶栏标题与底栏选中态。
-        val pagerState = rememberPagerState(pageCount = { tabs.size })
-        val currentTab = pagerState.targetPage
+        // 主界面三页签：复刻 Nexio课程表 的 PageSwitchState + HorizontalPageSwitch。
+        // - 底栏 / 标签弹窗点击切页：整条页面横带以 SwitchSpecPages（无回弹、stiffness 320）平移到目标页；
+        // - 左右滑动切页：独立拖动手势 + 越界阻尼，松手后以 SnapSpecPages（stiffness 300）+ 初速度落页；
+        // 两套动画分开制作、互不共用。
+        // 默认首页（应用个性化 → 默认首页）：首次进入时定位到用户选择的页面
+        val initialPage = remember {
+            when (repository.data.value.settings.defaultHomepage) {
+                "all" -> 1
+                "calendar" -> 2
+                else -> 0
+            }
+        }
+        // 先恢复上次选中的页签（rememberSaveable），再用它初始化切页状态，避免重建后页面停留在默认页
+        var selectedTab by rememberSaveable { mutableIntStateOf(initialPage) }
+        val pageSwitchState = rememberPageSwitchState(selectedTab)
+        pageSwitchState.pageCount = tabs.size
+        // 主界面风格：沉浸模式隐藏底部导航（应用个性化 → 主界面风格）
+        val immersiveMainUi = data.settings.mainUiStyle == "immersive"
+        val currentTab = selectedTab
         val scope = rememberCoroutineScope()
-
-        // 底栏切换动画：直接 scrollToPage 跳页（不经过中间页、不做逐帧整页录制），
-        // 再用 NexioUI 缓动对内容层做 240ms 的淡入 + 轻微横向位移，GPU 变换开销极低。
-        val tabEntrance = remember { Animatable(1f) }
-        var tabSwitchCount by remember { mutableIntStateOf(0) }
-        var tabSlideDirection by remember { mutableIntStateOf(1) }
-        var tabSettleEpoch by remember { mutableIntStateOf(0) }
 
         fun selectTab(index: Int) {
             if (index !in tabs.indices) return
-            val from = pagerState.targetPage
-            if (index == from && !pagerState.isScrollInProgress) return
-            tabSlideDirection = if (index > from) 1 else -1
-            scope.launch { pagerState.scrollToPage(index) }
-            tabSwitchCount++
+            if (index == selectedTab) return
+            selectedTab = index
+            // 底栏点击：使用 Nexio课程表 同款整页平移弹簧（与左右滑动落页动画独立）
+            scope.launch { pageSwitchState.animateTo(index) }
         }
 
-        LaunchedEffect(tabSwitchCount) {
-            if (tabSwitchCount > 0) {
-                tabEntrance.snapTo(0f)
-                // 使用 NexioUI 的 folmeSpring（临界阻尼、响应 0.30s），流畅且不回弹
-                tabEntrance.animateTo(
-                    targetValue = 1f,
-                    animationSpec = AppMotion.enter(),
-                )
-                // 动画结束后触发一次内容采样层重录，保证玻璃采样到的是最终画面
-                tabSettleEpoch++
-            }
-        }
-
-        // 启动时自动检查更新（受「自动检查更新」「更新提醒」设置控制；仅当发现新版本且未被忽略时弹窗）
+        // 启动时自动检查更新（受「自动检查更新」「更新提醒」设置控制；仅当发现新版本且未被忽略时弹窗）。
+        // 后台省电：每天最多自动检查一次；系统省电模式下跳过网络请求，减少无线电唤醒耗电。
         var updatePrompt by remember { mutableStateOf<UpdateCheckResult?>(null) }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(data.settings.onboardingCompleted) {
             val settings = repository.data.value.settings
+            if (!settings.onboardingCompleted) return@LaunchedEffect
             if (!settings.updateAutoCheck) return@LaunchedEffect
+            val today = DateUtils.today().toString()
+            if (settings.updateLastCheckDate == today) return@LaunchedEffect
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager?.isPowerSaveMode == true) return@LaunchedEffect
             val res = runCatching {
-                UpdateChecker.check(context, UpdateSource.fromKey(settings.updateSourceKey))
+                UpdateChecker.check(
+                    context = context,
+                    source = UpdateSource.fromKey(settings.updateSourceKey),
+                    channel = settings.updateChannel,
+                )
             }.getOrNull()
             val latest = repository.data.value.settings
+            if (res != null) {
+                repository.updateSettings(latest.copy(updateLastCheckDate = today))
+            }
             if (res != null && res.hasUpdate && latest.updateAutoCheck && latest.updateReminder &&
                 res.info.tagName != latest.updateSkippedTag
             ) {
@@ -394,9 +420,13 @@ fun YouxuApp(
         ) {
             CompositionLocalProvider(
                 LocalOverlayDialogBackdrop provides overlayBackdrop,
+                LocalHapticFeedback provides gatedHaptic,
                 // 无材质时通知 NexioUI 组件退化为实色 / 渐变遮罩，保持行为一致
                 LocalMaterialNoneEnabled provides NexioMaterial.isNone(),
-                LocalUseFakeProgressiveBlur provides false,
+                // 渐进模糊样式：默认样式（AGSL 真渐进）/ COUI 样式（两遍可变半径高斯）
+                LocalUseFakeProgressiveBlur provides (data.settings.progressiveBlurStyle == "coui"),
+                // 预测性返回动画开关（NexioUI 页面栈与返回手势读取该本地值）
+                LocalNexioPredictiveBackEnabled provides data.settings.predictiveBackEnabled,
             ) {
                 // 纯背景采样层：常驻页面内容下方，页面内联玻璃只采这层背景（无材质时不录制，仅保留纯色背景）
                 Box(
@@ -448,7 +478,8 @@ fun YouxuApp(
                                 )
                             }
                         },
-                        bottomBar = {
+                        bottomBar = bottomBar@{
+                            if (immersiveMainUi) return@bottomBar
                             val barHeight = BottomBarDefaults.Height
                             val addButtonSize = 52.dp
                             val itemGap = 12.dp
@@ -489,8 +520,7 @@ fun YouxuApp(
                                                 BottomBar(
                                                     items = tabs,
                                                     selectedIndex = currentTab,
-                                                    // 回调内只读取 pagerState 的实时目标页：BottomBar 的手势 pointerInput 会长期持有首次传入的
-                                                    // onSelect，不能引用旧页签状态；点击后直接跳页并播放轻量入场动画。
+                                                    // 点击切页：复刻 Nexio课程表 的整条页面横带平移动画（SwitchSpecPages 弹簧，stiffness 320）。
                                                     onSelect = { index -> selectTab(index) },
                                                     backdrop = backdrop,
                                                     modifier = Modifier.width(pillWidth),
@@ -515,22 +545,14 @@ fun YouxuApp(
                         },
                     ) { padding ->
                         // 页面内容采样层：录「背景 + 页面内容」，只给层外的顶栏 / 底栏 / 新建按钮 /
-                        // 弹窗与弹层玻璃采样。外层 graphicsLayer 只承担底栏切页的入场动画（GPU 变换，不进入采样层录制）；
-                        // 仅在列表滑动时逐帧重录，页签切换不再逐帧整页录制，显著降低切换卡顿。
+                        // 弹窗与弹层玻璃采样；仅在列表滑动时逐帧重录，页签切换不做逐帧整页录制。
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    val p = tabEntrance.value
-                                    if (p < 1f) {
-                                        alpha = 0.4f + 0.6f * p
-                                        translationX = (1f - p) * 20.dp.toPx() * tabSlideDirection
-                                    }
-                                }
                                 .appContentBackdrop(
                                     backdrop = backdrop,
                                     recordKey = listOf(
-                                        currentTab, pagerState.settledPage, isDark, data, tabSettleEpoch,
+                                        pageSwitchState.settledPage, isDark, data,
                                     ),
                                     mustRecord = { activeListState.isScrollInProgress },
                                 ),
@@ -540,11 +562,12 @@ fun YouxuApp(
                                     .matchParentSize()
                                     .background(appBackgroundBrush()),
                             )
-                            // 三页签横向分页：左右滑动由手势驱动；底栏 / 标签筛选点击走 selectTab 直接切页
-                            HorizontalPager(
-                                state = pagerState,
+                            // 三页签横向平铺：仅支持底栏点击切页（SwitchSpecPages 整页平移），已删除左右滑动切页
+                            HorizontalPageSwitch(
+                                state = pageSwitchState,
+                                pageCount = tabs.size,
                                 modifier = Modifier.fillMaxSize(),
-                                key = { it },
+                                swipeEnabled = false,
                             ) { tab ->
                                 when (tab) {
                                     0 -> TodayScreen(
@@ -594,18 +617,7 @@ fun YouxuApp(
                             }
                         }
 
-                        // 编辑器弹窗放在 Scaffold 内容槽内，注册到该 Scaffold 的弹层宿主（盖住顶栏与底栏）
-                        TaskEditorSheet(
-                            show = taskEditorShow,
-                            request = taskEditorRequest,
-                            backdrop = backdrop,
-                            onDismissRequest = { taskEditorShow = false },
-                            onSave = { task -> handleSaveTask(task) },
-                            onSaveHabit = { habit -> handleSaveHabit(habit) },
-                            onDelete = { taskId -> repository.deleteTask(taskId) },
-                            availableTags = data.tags,
-                            onAddTag = { name -> repository.addTag(name) },
-                        )
+                        // 习惯编辑器 / 标签管理仍在 Scaffold 内容槽内，注册到该 Scaffold 的弹层宿主
                         HabitEditorSheet(
                             show = habitEditorShow,
                             request = habitEditorRequest,
@@ -624,7 +636,7 @@ fun YouxuApp(
                             onDismissRequest = { tagSheetShow = false },
                             onSelectTag = { tag ->
                                 selectedTag = tag
-                                if (tag != null && pagerState.targetPage != 1) {
+                                if (tag != null && selectedTab != 1) {
                                     selectTab(1)
                                 }
                             },
@@ -684,6 +696,33 @@ fun YouxuApp(
                         onBack = { closeSettings() },
                         pendingPage = pendingSettingsPage,
                         onPendingPageHandled = { pendingSettingsPage = null },
+                    )
+                }
+
+                // 新建 / 编辑页：自定义 IME 同步抽屉容器，放在根层最上方以盖住顶栏、底栏与设置页；
+                // 测量阶段直接读取 WindowInsets.ime，键盘抬起时抽屉逐帧同步抬高。
+                TaskEditorSheet(
+                    show = taskEditorShow,
+                    request = taskEditorRequest,
+                    backdrop = backdrop,
+                    onDismissRequest = { taskEditorShow = false },
+                    onSave = { task -> handleSaveTask(task) },
+                    onSaveHabit = { habit -> handleSaveHabit(habit) },
+                    onDelete = { taskId -> repository.deleteTask(taskId) },
+                    availableTags = data.tags,
+                    onAddTag = { name -> repository.addTag(name) },
+                )
+
+                // 首次启动引导：NexioUI 流光背景 + 欢迎 / 功能介绍 + 个性化设置 + 权限申请，完成后不再显示
+                if (!data.settings.onboardingCompleted) {
+                    OnboardingScreen(
+                        data = data,
+                        repository = repository,
+                        onFinish = {
+                            val latest = repository.data.value.settings
+                            repository.updateSettings(latest.copy(onboardingCompleted = true))
+                            FeatureLogRecorder.log("完成首次引导")
+                        },
                     )
                 }
             }

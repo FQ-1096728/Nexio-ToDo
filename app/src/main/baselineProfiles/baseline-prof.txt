@@ -1,0 +1,19 @@
+# Baseline profile rules for Nexio待办 (app + NexioUI + SoftGlass).
+# 应用内 Compose 界面、动画、玻璃材质（SoftGlass）和 NexioUI 组件在首次启动 / 首次播动画前
+# 由系统安装期 dexopt 预编译（AOT），避免每次安装后首次动画走解释执行 / JIT 造成掉帧。
+
+# App code: all composables, animations, editor sheet, repository and UI models.
+HSPLcom/youxu/todo/**->**(**)**
+Lcom/youxu/todo/**;
+
+# NexioUI: nav stack, bottom bar, card expand, blur bottom sheet, dialogs, text fields.
+HSPLcom/haooz/nexioui/**->**(**)**
+Lcom/haooz/nexioui/**;
+
+# SoftGlass: backdrop recording, layer transforms, runtime shader uniform updates.
+HSPLcom/haooz/softglass/**->**(**)**
+Lcom/haooz/softglass/**;
+
+# Gson: repository JSON load/save on startup and every edit.
+HSPLcom/google/gson/**->**(**)**
+Lcom/google/gson/**;

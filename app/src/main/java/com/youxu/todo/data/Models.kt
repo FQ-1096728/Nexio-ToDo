@@ -116,10 +116,26 @@ enum class AppLanguage(val tag: String, val label: String) {
  */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** 莫奈取色（Android 12+ 跟随系统壁纸配色）。 */
+    val monetColor: Boolean = false,
     val materialLevel: String = "soft",
+    /** 顶栏「渐进模糊样式」：default = 默认样式，coui = COUI 样式（两遍可变半径高斯）。 */
+    val progressiveBlurStyle: String = "default",
+    /** 小米超级岛光效开关（应用个性化 · 外观材质卡内）。 */
+    val superIslandGlow: Boolean = false,
     /** 是否已完成「默认柔光玻璃」的一次性迁移：旧版本默认值为关闭，升级后自动切为柔光。 */
     val glassSoftDefaultApplied: Boolean = false,
     val languageTag: String = AppLanguage.SYSTEM.tag,
+    /** 主界面风格：default = 默认模式，immersive = 沉浸模式（隐藏底部导航）。 */
+    val mainUiStyle: String = "default",
+    /** 首次启动默认显示的首页：today / all / calendar。 */
+    val defaultHomepage: String = "today",
+    /** 预测性返回动画；null 表示尚未写入（按默认开启处理）。 */
+    val predictiveBack: Boolean? = null,
+    /** 应用触感反馈；null 表示尚未写入（按默认开启处理）。 */
+    val hapticFeedback: Boolean? = null,
+    /** 是否已完成首次启动引导；false 时在启动后显示引导界面。 */
+    val onboardingCompleted: Boolean = false,
     /** 用户通过系统文件夹选择器选定的备份目录（SAF tree URI）；为空表示默认公共 Download 目录。 */
     val backupFolderUri: String = "",
     val webDavUrl: String = "",
@@ -128,8 +144,12 @@ data class AppSettings(
     val webDavDir: String = "NexioToDo",
     val webDavAutoUpload: Boolean = false,
     val lastBackupAt: Long = 0L,
-    /** 软件更新源 key，对应 [UpdateSource.key]；默认自动选择（GitHub 官方源 + 国内镜像回退）。 */
-    val updateSourceKey: String = UpdateSource.AUTO.key,
+    /** 软件更新源 key，对应 [UpdateSource.key]；默认国内镜像（gh-proxy，失败回退 GitHub 官方源）。 */
+    val updateSourceKey: String = UpdateSource.GITEE.key,
+    /** 更新通道：stable（稳定版）/ beta（Beta）。 */
+    val updateChannel: String = "stable",
+    /** 更新页自动检查的最近日期（yyyy-MM-dd，同一天只自动检查一次）。 */
+    val updateLastCheckDate: String = "",
     /** 启动时自动检查更新。 */
     val updateAutoCheck: Boolean = true,
     /** 发现新版本时弹窗提醒。 */
@@ -137,6 +157,12 @@ data class AppSettings(
     /** 用户选择「忽略本次」的版本 tag；自动检查时不再提醒该版本。 */
     val updateSkippedTag: String = "",
 )
+
+/** 预测性返回动画是否开启（未写入时默认开启）。 */
+val AppSettings.predictiveBackEnabled: Boolean get() = predictiveBack != false
+
+/** 应用触感反馈是否开启（未写入时默认开启）。 */
+val AppSettings.hapticFeedbackEnabled: Boolean get() = hapticFeedback != false
 
 data class AppData(
     val tasks: List<Task> = emptyList(),

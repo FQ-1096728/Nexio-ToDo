@@ -47,7 +47,6 @@ import com.youxu.todo.data.TodoRepository
 import com.youxu.todo.data.UpdateSource
 import com.youxu.todo.diag.FeatureLogRecorder
 import com.youxu.todo.reminder.ReminderNotifications
-import com.youxu.todo.reminder.ReminderScheduler
 import com.youxu.todo.ui.components.SectionHeader
 import com.youxu.todo.ui.components.TagChip
 import com.youxu.todo.ui.sheets.ConfirmDialog
@@ -73,7 +72,6 @@ internal fun SettingsMainPage(
     val listState = rememberLazyListState()
 
     var notificationGranted by remember { mutableStateOf(ReminderNotifications.hasNotificationPermission(context)) }
-    var exactAlarmAllowed by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
     var askedNotificationOnce by rememberSaveable { mutableStateOf(false) }
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -83,7 +81,6 @@ internal fun SettingsMainPage(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationGranted = ReminderNotifications.hasNotificationPermission(context)
-        exactAlarmAllowed = ReminderScheduler.canScheduleExactAlarms(context)
     }
 
     fun requestNotificationPermission() {
@@ -111,7 +108,7 @@ internal fun SettingsMainPage(
         Box(modifier = Modifier.fillMaxSize()) {
             SettingsPageLayer(
                 backdrop = backdrop,
-                recordKey = listOf("settings-main", data, notificationGranted, exactAlarmAllowed, NexioTheme.isDark),
+                recordKey = listOf("settings-main", data, notificationGranted, NexioTheme.isDark),
                 mustRecord = { listState.isScrollInProgress },
             ) {
                 LazyColumn(
@@ -182,17 +179,13 @@ internal fun SettingsMainPage(
                             )
                             SettingsDivider()
                             SettingsEntryRow(
-                                title = "精确闹钟权限",
-                                summary = if (exactAlarmAllowed) "已开启" else "未开启，提醒可能延迟",
+                                title = "后台省电策略",
+                                summary = "提醒由系统合并唤醒，减少后台耗电",
                                 icon = NexioIcons.Timer,
-                                iconTint = if (exactAlarmAllowed) scheme.primary else scheme.error,
-                                onClick = if (exactAlarmAllowed) null else ({ openExactAlarmSettings(context) }),
+                                iconTint = scheme.primary,
                                 trailingIcon = null,
                                 trailing = {
-                                    TagChip(
-                                        text = if (exactAlarmAllowed) "已开启" else "去开启",
-                                        color = if (exactAlarmAllowed) scheme.primary else scheme.error,
-                                    )
+                                    TagChip(text = "已开启", color = scheme.primary)
                                 },
                             )
                             SettingsDivider()
@@ -287,21 +280,6 @@ internal fun SettingsMainPage(
 private fun openNotificationSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        openAppDetailsSettings(context)
-    }
-}
-
-private fun openExactAlarmSettings(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val intent = Intent(
-        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-        Uri.parse("package:${context.packageName}"),
-    ).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     try {

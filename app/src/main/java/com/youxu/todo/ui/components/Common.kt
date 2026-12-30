@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
@@ -28,6 +29,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousBackground
+import com.haooz.softglass.shape.continuousBorder
+import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.data.Priority
 import com.youxu.todo.ui.theme.appShadow
 
@@ -141,6 +144,62 @@ fun SelectableChip(
                 selected -> scheme.onPrimary
                 else -> scheme.onSurface
             },
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 统一选项按钮：与应用材质效果的选择按钮保持一致
+ * （G2 14dp 圆角、浅色底，选中态主色淡底 + 1.5dp 主色描边）。
+ */
+@Composable
+fun OptionChoiceButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val scheme = NexioTheme.colorScheme
+    val textColor = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.32f)
+        selected -> scheme.primary
+        else -> scheme.onSurface
+    }
+    val backgroundColor = when {
+        !enabled -> scheme.surfaceContainer.copy(alpha = 0.35f)
+        selected -> scheme.primary.copy(alpha = 0.16f)
+        else -> scheme.surfaceContainer.copy(alpha = 0.65f)
+    }
+    Box(
+        modifier = modifier
+            .continuousClip(14.dp)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .continuousBackground(color = backgroundColor, cornerRadius = 14.dp)
+            .then(
+                if (selected) {
+                    Modifier.continuousBorder(
+                        width = 1.5.dp,
+                        color = scheme.primary,
+                        cornerRadius = 14.dp,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NexioText(
+            text = text,
+            style = NexioTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = textColor,
             maxLines = 1,
         )
     }

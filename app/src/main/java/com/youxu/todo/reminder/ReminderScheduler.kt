@@ -64,7 +64,7 @@ object ReminderScheduler {
         data.tasks.forEach { task ->
             val triggerAt = task.dueAt
             if (task.alarmEnabled && triggerAt != null && !task.completed && triggerAt > now) {
-                setAlarm(am, triggerAt, taskPendingIntent(context, task.id), exact = true)
+                setAlarm(am, triggerAt, taskPendingIntent(context, task.id))
                 taskAlarmIds.add(task.id)
             } else {
                 am.cancel(taskPendingIntent(context, task.id))
@@ -79,7 +79,7 @@ object ReminderScheduler {
         data.habits.forEach { habit ->
             val triggerAt = nextHabitTriggerMillis(habit)
             if (habit.reminderHour != null && habit.weekdays.isNotEmpty() && triggerAt != null) {
-                setAlarm(am, triggerAt, habitPendingIntent(context, habit.id), exact = false)
+                setAlarm(am, triggerAt, habitPendingIntent(context, habit.id))
                 habitAlarmIds.add(habit.id)
             } else {
                 am.cancel(habitPendingIntent(context, habit.id))
@@ -125,7 +125,9 @@ object ReminderScheduler {
             cancelTask(context, task.id)
             return
         }
-        setAlarm(alarmManager, triggerAt, taskPendingIntent(context, task.id), exact = true)
+        // 省电策略：任务提醒同样使用非精确的 setAndAllowWhileIdle，由系统在低功耗窗口合并唤醒，
+        // 不再为每条提醒单独精确唤醒设备，大幅减少后台耗电。
+        setAlarm(alarmManager, triggerAt, taskPendingIntent(context, task.id))
         setTracked(context, KEY_TRACKED_TASKS, task.id, true)
     }
 
@@ -143,7 +145,7 @@ object ReminderScheduler {
             return
         }
         // 打卡提醒按天重复，无需精确到秒：走非精确允许休眠闹钟，由系统合并唤醒以降低后台唤醒频率
-        setAlarm(alarmManager, triggerAt, habitPendingIntent(context, habit.id), exact = false)
+        setAlarm(alarmManager, triggerAt, habitPendingIntent(context, habit.id))
         setTracked(context, KEY_TRACKED_HABITS, habit.id, true)
     }
 
@@ -165,13 +167,6 @@ object ReminderScheduler {
             }
         }
         return null
-    }
-
-    /** 是否已获得「闹钟和提醒」精确闹钟权限（Android 12+ 需要）。 */
-    fun canScheduleExactAlarms(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-        val am = alarmManager(context)
-        return am.canScheduleExactAlarms()
     }
 
     /**
@@ -301,23 +296,15 @@ object ReminderScheduler {
     private fun alarmManager(context: Context): AlarmManager =
         context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
+    /**
+     * 后台省电策略：所有提醒统一走 `setAndAllowWhileIdle` 非精确闹钟（不再申请 / 使用精确闹钟权限），
+     * 由系统按低功耗维护窗口合并唤醒，减少后台唤醒次数与整机耗电。
+     */
     private fun setAlarm(
         alarmManager: AlarmManager,
         triggerAtMillis: Long,
         operation: PendingIntent,
-        exact: Boolean,
     ) {
-        if (exact) {
-            val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-            if (exactAllowed) {
-                try {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
-                    return
-                } catch (_: SecurityException) {
-                    // 权限在运行中被收回时降级为非精确闹钟
-                }
-            }
-        }
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
     }
 

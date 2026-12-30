@@ -17,19 +17,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Pin
 import com.haooz.nexioui.icon.extended.Tasks
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -46,40 +42,9 @@ internal enum class TaskOptionPanel { None, Priority, Kind }
 private val OptionButtonHeight = 48.dp
 private val OptionButtonRadius = 24.dp
 
-/** 旗帜图标（优先级按钮 / 选项使用）：直线旗杆 + 波浪旗面；路径用主题色填充，再由 Icon tint 着色。 */
-private fun buildPriorityFlagIcon(color: Color): ImageVector =
-    ImageVector.Builder(
-        name = "PriorityFlag",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        addPath(
-            pathData = listOf(
-                PathNode.MoveTo(5.5f, 3f),
-                PathNode.LineTo(5.5f, 21f),
-            ),
-            stroke = SolidColor(color),
-            strokeLineWidth = 2f,
-            strokeLineCap = StrokeCap.Round,
-        )
-        addPath(
-            pathData = listOf(
-                PathNode.MoveTo(6.5f, 4.5f),
-                PathNode.QuadTo(8.5f, 3f, 10.5f, 4.5f),
-                PathNode.QuadTo(12.5f, 6f, 14.5f, 4.5f),
-                PathNode.QuadTo(16.5f, 3f, 19.5f, 4.5f),
-                PathNode.LineTo(19.5f, 13.5f),
-                PathNode.QuadTo(16.5f, 15f, 14.5f, 13.5f),
-                PathNode.QuadTo(12.5f, 12f, 10.5f, 13.5f),
-                PathNode.QuadTo(8.5f, 15f, 6.5f, 13.5f),
-                PathNode.Close,
-            ),
-            fill = SolidColor(color),
-            pathFillType = PathFillType.NonZero,
-        )
-    }.build()
+/** 优先级图标：统一使用 NexioUI 图标库中的 Pin 图标。 */
+private val PriorityIcon: ImageVector
+    get() = NexioIcons.Pin
 
 /** 任务类型的短标签（与新建页「单次 / 长期 / 打卡」选项一致）。 */
 internal fun taskKindShortLabel(kind: TaskKind): String = when (kind) {
@@ -100,7 +65,7 @@ internal fun taskKindColor(kind: TaskKind): Color = when (kind) {
  * 新建页的优先级 / 任务类型折叠选择行：
  * - 未展开：两个胶囊按钮各占一半宽度（未选择时显示「优先级」「任务类型」）；
  * - 点击其中一个：被点击按钮用 NexioUI 弹簧水平伸长并展开选项，另一个缩短成圆形只显示图标
- *   （任务类型为任务图标，优先级为对应颜色的旗帜图标）；
+ *   （任务类型为任务图标，优先级为对应颜色的 NexioUI 图钉图标）；
  * - 优先级展开显示「紧急 / 重要 / 普通 / 低」（文字使用对应优先级颜色），
  *   任务类型展开显示「单次 / 长期 / 打卡」（文字使用对应类型颜色）；
  * - 选择打卡任务时不显示优先级按钮，任务类型按钮占满整行。
@@ -122,7 +87,6 @@ internal fun TaskOptionButtons(
     modifier: Modifier = Modifier,
 ) {
     val scheme = NexioTheme.colorScheme
-    val flagIcon = remember(scheme.onSurface) { buildPriorityFlagIcon(scheme.onSurface) }
     // 打卡任务没有优先级：即使旧状态仍停留在 Priority 也按未展开处理
     val panel = if (!showPriority && expanded == TaskOptionPanel.Priority) TaskOptionPanel.None else expanded
 
@@ -181,14 +145,14 @@ internal fun TaskOptionButtons(
                         )
 
                         panel == TaskOptionPanel.Kind -> Icon(
-                            imageVector = flagIcon,
+                            imageVector = PriorityIcon,
                             contentDescription = "优先级",
                             tint = priorityColor(priority),
                             modifier = Modifier.size(20.dp),
                         )
 
                         priorityChosen -> ChosenLabel(
-                            icon = flagIcon,
+                            icon = PriorityIcon,
                             label = priority.label,
                             color = priorityColor(priority),
                             contentDescription = "优先级",

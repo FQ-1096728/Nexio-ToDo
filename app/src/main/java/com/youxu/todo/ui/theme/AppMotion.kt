@@ -29,6 +29,13 @@ object AppMotion {
     fun <T> settle(): SpringSpec<T> = folmeSpring(damping = 0.92f, response = 0.44f)
 
     /** 退出 / 收起：沿用 NexioUI 二级页面退场缓动曲线。 */
+    /**
+     * 底栏切页（主界面三页签切换）：比普通入场更慢、带轻微回弹的弹性弹簧。
+     * 阻尼比 0.72 会产生约 4% 的柔和过冲（横向位移末端轻微回弹），响应 0.62s 让收尾更舒缓；
+     * 与 miuix / NexioUI 的 folmeSpring（阻尼比 + 响应时长）口径一致。
+     */
+    fun <T> pageSwitch(): SpringSpec<T> = folmeSpring(damping = 0.72f, response = 0.62f)
+
     fun <T> exit(durationMillis: Int = 320): TweenSpec<T> =
         tween(durationMillis = durationMillis, easing = SecondaryPageExitEasing)
 

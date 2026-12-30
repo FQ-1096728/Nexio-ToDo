@@ -1,7 +1,8 @@
 package com.youxu.todo.ui.sheets
 
-import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +22,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,19 +30,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.haooz.nexioui.blurbottomsheet.BackdropHolder
-import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.button.Button
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.cardexpand.CardExpandDefaults
+import com.haooz.nexioui.cardexpand.cardContentSize
 import com.haooz.nexioui.checkbox.Checkbox
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.Check
@@ -50,7 +50,6 @@ import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Remove
 import com.haooz.nexioui.icon.extended.Tune
-import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.navigationback.NavigationBackHandlerFor
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -67,10 +66,10 @@ import com.youxu.todo.data.TaskKind
 import com.youxu.todo.data.cleanTagName
 import com.youxu.todo.data.newId
 import com.youxu.todo.ui.components.FieldLabel
+import com.youxu.todo.ui.components.OptionChoiceButton
 import com.youxu.todo.ui.components.SelectableChip
-import com.youxu.todo.ui.theme.AppMotion
+import com.youxu.todo.ui.theme.appTextBlur
 import java.time.LocalDate
-import kotlinx.coroutines.delay
 
 /**
  * 事项编辑器（底部玻璃弹窗），采用「一级主页面 + 高级选项二级页面」两层结构：
@@ -81,7 +80,7 @@ import kotlinx.coroutines.delay
  * - 「高级选项」入口。
  *
  * 二级页面（可上下滑动，内容最高点位于顶部返回按钮下方 30px）：
- * - 备注、截止日期 / 到点提醒、分组（标签）、里程碑、每周打卡日、打卡提醒等。
+ * - 备注、截止日期 / 到点提醒、分组（标签）、里程碑、打卡周期选择、打卡提醒等。
  *
  * 所有组件垂直间距统一为 30px（[SheetVerticalGapPx] 按屏幕密度换算为 dp）。
  * 同一份表单承载「新建单次任务」「新建长期目标」「新建打卡任务」「编辑任务」「编辑长期目标」，
@@ -296,79 +295,38 @@ fun TaskEditorSheet(
         expandedPanel, priorityChosen, kindChosen,
     )
 
-    // 一级主页面 / 二级高级选项切换：以底部为缩放锚点做轻量缩放入场，
-    // 避免缩放时底边离开屏幕下沿而露出下方页面
-    val levelScale = remember(request) { Animatable(1f) }
+    // 一级主页面 / 二级高级选项切换：抽屉高度由 cardContentSize（NexioUI CardDefaults.SizeAnimation）
+    // 平滑拉长 / 收回，过渡期间表单文字套用 NexioUI CardExpand 同款 BlurEffect 参数模糊散尽。
+    val levelBlur = remember(request) { Animatable(1f) }
+    val levelBlurring by remember(request) { derivedStateOf { levelBlur.value < 0.999f } }
+    var levelTransitionActive by remember(request) { mutableStateOf(false) }
     var levelInitialized by remember(request) { mutableStateOf(false) }
     LaunchedEffect(level) {
         if (!levelInitialized) {
             levelInitialized = true
             return@LaunchedEffect
         }
-        levelScale.snapTo(0.94f)
-        levelScale.animateTo(1f, AppMotion.springy())
+        levelTransitionActive = true
+        levelBlur.snapTo(0f)
+        levelBlur.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = CardExpandDefaults.BlurInMillis,
+                easing = FastOutSlowInEasing,
+            ),
+        )
+        levelTransitionActive = false
     }
 
-    // 新建页弹出前先唤起并等待键盘升到最高位，再让底部弹窗整体跟上，避免弹窗上升中途
-    // 键盘高度变化导致分两段跳动。用一个不可见的输入框提前占住焦点，弹窗出现后自动退出。
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
-    var sheetReady by remember(request) { mutableStateOf(existing != null) }
-    var holdImeProxy by remember(request) { mutableStateOf(false) }
-    LaunchedEffect(show, existing) {
-        if (!show) {
-            sheetReady = existing != null
-            holdImeProxy = false
-            return@LaunchedEffect
-        }
-        if (existing != null) {
-            sheetReady = true
-            holdImeProxy = false
-            return@LaunchedEffect
-        }
-        holdImeProxy = true
-        val startedAt = SystemClock.uptimeMillis()
-        var lastHeight = -1
-        var lastChangeAt = startedAt
-        while (true) {
-            val now = SystemClock.uptimeMillis()
-            val height = imeInsets.getBottom(density)
-            if (height != lastHeight) {
-                lastHeight = height
-                lastChangeAt = now
-            }
-            val settled = height > 0 && now - lastChangeAt >= 90
-            if (settled || now - startedAt >= 600) break
-            delay(16)
-        }
-        sheetReady = true
-        // 占位输入框继续保留到弹窗关闭：NativeTextField 离开组合时会主动收起输入法并清除焦点，
-        // 若此时提前移除会把已交给标题输入框的键盘一并关掉；关闭弹窗时随组合一起释放。
-    }
-    if (show && existing == null && holdImeProxy) {
-        Box(
-            modifier = Modifier
-                .size(1.dp)
-                .graphicsLayer { alpha = 0f },
-        ) {
-            NativeTextField(
-                value = "",
-                onValueChange = {},
-                requestFocus = true,
-                singleLine = true,
-            )
-        }
-    }
-
-    BlurBottomSheet(
-        show = show && sheetReady,
+    // 自定义 IME 同步抽屉容器（复刻参考软件原理）：测量阶段直接读取 WindowInsets.ime，
+    // 键盘每抬起一帧抽屉就同步抬高，不再依赖 BlurBottomSheet 的高度弹簧追 IME padding。
+    Box(modifier = Modifier.fillMaxSize().zIndex(10f)) {
+    EditorSheetOverlay(
+        show = show,
         title = if (level == 0) sheetTitle else "高级选项",
-        dimBackground = true,
-        // 一级页面高度跟随内容（最下方组件距操作导航栏 30px），二级页面超出屏幕时可上下滑动
-        isAlwaysExpanded = false,
+        backdrop = backdrop,
         onDismissRequest = onDismissRequest,
         onSheetContentBackdropCreated = { holder.value = it },
-        liquidGlassBackdrop = backdrop,
         // 顶部渐进模糊改由内容层自绘（精确限制到操作按钮下方 30px），标题栏按钮常驻玻璃底
         startAction = {
             if (level == 0) {
@@ -399,19 +357,14 @@ fun TaskEditorSheet(
             )
         },
         contentRecordKey = contentKey,
-        contentMustRecord = { scroll.isScrollInProgress },
+        contentMustRecord = { scroll.isScrollInProgress || levelTransitionActive },
+        titleBlurProgress = { levelBlur.value },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    val scale = levelScale.value
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleX = scale
-                    scaleY = scale
-                    val progress = ((scale - 0.94f) / 0.06f).coerceIn(0f, 1f)
-                    alpha = 0.55f + 0.45f * progress
-                },
+                .cardContentSize()
+                .then(if (levelBlurring) Modifier.appTextBlur { levelBlur.value } else Modifier),
         ) {
         SheetFormContent(
             actionBounds = actionBounds,
@@ -422,6 +375,7 @@ fun TaskEditorSheet(
             bottomPadding = sheetGap,
             fillHeight = false,
             scrollable = level == 1,
+            compensateSheetOffset = false,
         ) {
             CompositionLocalProvider(LocalEditorSpacing provides sheetGap) {
                 if (level == 0) {
@@ -532,43 +486,31 @@ fun TaskEditorSheet(
                             chipSpacing = sheetGap,
                         )
 
-                        // ── 每周打卡日 ───────────────────────────────────────
+                        // ── 打卡周期选择 ─────────────────────────────────────
                         EditorCard {
-                            FieldLabel(text = "每周打卡日")
+                            FieldLabel(text = "打卡周期选择")
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 (1..7).forEach { day ->
                                     val selected = day in weekdays
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .continuousBackground(
-                                                color = if (selected) scheme.primary else scheme.secondaryContainer,
-                                                cornerRadius = 19.dp,
-                                            )
-                                            .continuousClip(19.dp)
-                                            .clickable(role = Role.Checkbox) {
-                                                weekdays = if (selected) weekdays - day else weekdays + day
-                                                if (weekdays.isNotEmpty()) weekdayError = false
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        NexioText(
-                                            text = DateUtils.weekdayShort(day),
-                                            style = NexioTheme.textStyles.subtitle,
-                                            color = if (selected) scheme.onPrimary else scheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    OptionChoiceButton(
+                                        text = DateUtils.weekdayShort(day),
+                                        selected = selected,
+                                        onClick = {
+                                            weekdays = if (selected) weekdays - day else weekdays + day
+                                            if (weekdays.isNotEmpty()) weekdayError = false
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SelectableChip(
+                                OptionChoiceButton(
                                     text = "每天",
                                     selected = weekdays.size == 7,
                                     onClick = {
@@ -577,7 +519,7 @@ fun TaskEditorSheet(
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
-                                SelectableChip(
+                                OptionChoiceButton(
                                     text = "工作日",
                                     selected = weekdays == (1..5).toSet(),
                                     onClick = {
@@ -586,7 +528,7 @@ fun TaskEditorSheet(
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
-                                SelectableChip(
+                                OptionChoiceButton(
                                     text = "周末",
                                     selected = weekdays == setOf(6, 7),
                                     onClick = {
@@ -668,7 +610,7 @@ fun TaskEditorSheet(
                                         )
                                     }
                                     SelectableChip(
-                                        text = "无截止",
+                                        text = "无",
                                         selected = dueDate == null,
                                         onClick = { dueDate = null },
                                     )
@@ -868,10 +810,15 @@ fun TaskEditorSheet(
         }
     }
 
-    // 二级页面时系统返回键先回到一级页面
+    // 二级页面时系统返回键先回到一级页面；一级页面时返回键触发收回关闭
     NavigationBackHandlerFor(
         enabled = show && level == 1,
         onBackCompleted = { level = 0 },
+        onBackCancelled = {},
+    )
+    NavigationBackHandlerFor(
+        enabled = show && level == 0,
+        onBackCompleted = onDismissRequest,
         onBackCancelled = {},
     )
 
@@ -915,6 +862,7 @@ fun TaskEditorSheet(
             onDismissRequest()
         },
     )
+    }
 }
 
 /** 一级页面底部「高级选项」玻璃风格卡片入口：点击进入二级页面。 */

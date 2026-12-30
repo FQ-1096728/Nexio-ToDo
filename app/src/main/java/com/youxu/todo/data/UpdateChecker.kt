@@ -19,7 +19,9 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 /**
- * 软件更新源：GitHub 官方源与国内镜像源（gh-proxy 系列，可同时代理 GitHub API 与 Release 资源下载）。
+ * 软件更新下载源（复刻 Nexio课程表更新设置：国内镜像 / GitHub 两个选项）：
+ * - 国内镜像：gh-proxy 加速访问 Nexio待办 的 GitHub Releases（国内网络推荐，失败时自动回退 GitHub 官方源）；
+ * - GitHub：直连 GitHub 官方源。
  * 镜像地址规则：镜像前缀 + 原始 GitHub 地址，例如
  * `https://gh-proxy.com/https://api.github.com/repos/...`。
  */
@@ -31,54 +33,25 @@ enum class UpdateSource(
     val summary: String,
     val mirrorPrefix: String?,
 ) {
-    AUTO(
-        key = "auto",
-        label = "自动选择",
-        chip = "自动",
-        summary = "优先官方源，失败自动切换国内镜像",
-        mirrorPrefix = null,
+    GITEE(
+        key = "gitee",
+        label = "国内镜像",
+        chip = "国内镜像",
+        summary = "国内镜像加速（gh-proxy），失败自动回退 GitHub",
+        mirrorPrefix = "https://gh-proxy.com/",
     ),
     GITHUB(
         key = "github",
-        label = "GitHub 官方源",
+        label = "GitHub",
         chip = "GitHub",
-        summary = "直连 GitHub，适合海外网络",
+        summary = "直连 GitHub 官方源，适合海外网络",
         mirrorPrefix = null,
-    ),
-    GH_PROXY(
-        key = "gh_proxy",
-        label = "国内镜像 · gh-proxy",
-        chip = "gh-proxy",
-        summary = "gh-proxy.com 加速",
-        mirrorPrefix = "https://gh-proxy.com/",
-    ),
-    GH_PROXY_V6(
-        key = "gh_proxy_v6",
-        label = "国内镜像 · gh-proxy v6",
-        chip = "gh-proxy v6",
-        summary = "v6.gh-proxy.com 加速",
-        mirrorPrefix = "https://v6.gh-proxy.com/",
-    ),
-    GH_PROXY_HK(
-        key = "gh_proxy_hk",
-        label = "国内镜像 · gh-proxy 香港",
-        chip = "gh-proxy 香港",
-        summary = "hk.gh-proxy.com 加速",
-        mirrorPrefix = "https://hk.gh-proxy.com/",
-    ),
-    GH_PROXY_ORG(
-        key = "gh_proxy_org",
-        label = "国内镜像 · gh-proxy.org",
-        chip = "gh-proxy.org",
-        summary = "gh-proxy.org 加速",
-        mirrorPrefix = "https://gh-proxy.org/",
     );
 
     companion object {
-        fun fromKey(key: String?): UpdateSource = entries.firstOrNull { it.key == key } ?: AUTO
-
-        /** 自动模式的尝试顺序：GitHub 官方源 → 国内镜像。 */
-        val autoOrder: List<UpdateSource> = listOf(GITHUB, GH_PROXY, GH_PROXY_V6, GH_PROXY_HK, GH_PROXY_ORG)
+        /** 兼容旧数据：旧版本的自动 / 各 gh-proxy 镜像统一映射为国内镜像，github 保持 GitHub。 */
+        fun fromKey(key: String?): UpdateSource =
+            if (key == GITHUB.key) GITHUB else GITEE
     }
 }
 
@@ -114,6 +87,118 @@ data class ChangelogEntry(
 
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
+    ChangelogEntry(
+        version = "v0.1.1-beta12309",
+        date = "2026-12-30",
+        changes = listOf(
+            "打卡任务编辑页：高级选项「每周打卡日」改为「打卡周期选择」，星期与周期快捷按钮统一为与应用材质效果一致的选择按钮样式",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12308",
+        date = "2026-12-30",
+        changes = listOf(
+            "今日页总结模块：深色模式背景改为纯黑底 + 月面图片按比例缩放居中，并叠加整卡深度毛玻璃模糊蒙版（保留更多黑色月暗面）",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12307",
+        date = "2026-12-30",
+        changes = listOf(
+            "今日页总结模块：深色模式背景改为月球暗面主题的 SoftGlass 毛玻璃表面（月海暗斑 + 环形山纹理）",
+            "首次启动引导新增个性化设置步骤：可选择深浅主题、莫奈取色、材质效果、主界面风格、默认首页与触感反馈",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12306",
+        date = "2026-12-30",
+        changes = listOf(
+            "今日页总结模块：浅色模式背景与深色模式圆装饰改用 SoftGlass 毛玻璃玻璃表面渲染",
+            "新增首次启动引导界面：NexioUI 流光背景（BgEffectBackground），先展示欢迎界面与极简功能介绍，再申请软件所需权限",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12305",
+        date = "2026-12-30",
+        changes = listOf(
+            "软件内图标统一改用 NexioUI 图标库（优先级图标替换为 NexioIcons.Pin）",
+            "关于应用页面的软件图标放大显示",
+            "今日页总结模块：浅色模式改为纯白背景 + 右上角橙色（#FFBF52）弥散模糊圆；深色模式改为墨黑（#333333）背景 + 右下角灰色（#DEDEDE）弥散模糊圆",
+            "今日页总结模块进度圆圈加宽，并改为中间透明样式",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12304",
+        date = "2026-12-30",
+        changes = listOf(
+            "删除任务事项卡片四周的阴影 / 发光效果，避免相邻卡片之间的阴影和发光互相重叠",
+            "浅色模式应用背景改为 #F5F5F5",
+            "新建页一级页面与高级选项二级页面切换时，抽屉高度平滑拉长 / 收回，过渡期间文字采用 NexioUI 模糊散尽效果",
+            "关于应用页背景接入 NexioUI 流光背景（BgEffectBackground）",
+            "软件更新页进入更新日志的转场改用 NexioUI 弧形弯折动画（Modifier.arcBend）",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12303",
+        date = "2026-12-30",
+        changes = listOf(
+            "修复所有动画首次运行时卡顿的问题：为 Debug 包内置 Baseline Profile（Compose / 应用 / NexioUI / SoftGlass），安装时预编译动画关键代码路径",
+            "新建页内容采样层改为半分辨率录制，降低首次弹出动画的整层录制开销",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta12302",
+        date = "2026-12-30",
+        changes = listOf(
+            "修复新建页玻璃材质被渲染成椭圆的问题：为玻璃表面显式指定抽屉的 G2 圆角半径，使玻璃形状贴合新建页抽屉轮廓",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta1230",
+        date = "2026-12-30",
+        changes = listOf(
+            "优化（删掉）了页面左右滑动切换；优化了新建页的弹出方式",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.0-beta12297",
+        date = "2026-12-29",
+        changes = listOf(
+            "修复打开新建页抽屉时键盘先出现、抽屉要等一会儿才被键盘抬高的问题：键盘到位后再弹出抽屉，首帧即带完整键盘避让高度",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.0-beta12296",
+        date = "2026-12-29",
+        changes = listOf(
+            "主界面底栏切页改为复刻 Nexio课程表 的整条页面横带平移动画（无回弹弹簧，stiffness 320）",
+            "左右滑动切页改为独立手势动画：跟手拖动 + 越界阻尼，松手后按初速度弹簧落页（stiffness 300）",
+            "底栏点击切页与左右滑动切页使用两套独立动画参数，互不共用",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.0-beta12295",
+        date = "2026-12-29",
+        changes = listOf(
+            "任务事项卡片新增浅色模式四周柔和阴影、深色模式四周主色淡发光",
+            "底栏切页动画放慢并增加弹性回弹，滑入时同步轻微缩放与淡入",
+            "新建页弹出判定改由 NexioUI BlurBottomSheet 直接处理显示、动画与键盘避让",
+            "新建页截止时间「无截止」快捷按钮文字改为「无」",
+            "全部页状态分段移除「全部」选项，仅保留「待完成 / 已完成」",
+            "今日页总结卡片新增背景装饰：浅色模式大号金色太阳，深色模式新月与星辉，带光晕与悬浮软投影",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.0-beta12294",
+        date = "2026-12-29",
+        changes = listOf(
+            "更新页按 Nexio课程表更新页重做：版本 Hero 卡片、底部玻璃主按钮、更新日志卡与全屏更新日志页",
+            "新增更新设置页：更新通道（稳定版 / Beta）、下载源（国内镜像 / GitHub）、自动检查更新与更新提醒",
+            "关于应用页重做：滚动收缩的应用头部、应用语言、项目仓库弹窗、开源协议 / 隐私政策、可折叠特别致谢、功能日志录制与页脚版权",
+            "应用个性化页重做：浅色 / 深色预览选择、自动切换深色模式、莫奈取色、应用材质效果、渐进模糊样式、小米超级岛光效",
+            "新增应用设置：主界面风格（默认 / 沉浸模式）、默认首页、预测性返回动画、应用触感反馈",
+        ),
+    ),
     ChangelogEntry(
         version = "v0.1.0-beta12293",
         date = "2026-12-29",
@@ -172,8 +257,8 @@ object UpdateChecker {
     const val REPO = "Nexio-ToDo"
     const val PROJECT_REPO_URL = "https://github.com/$OWNER/$REPO"
     const val RELEASES_PAGE_URL = "$PROJECT_REPO_URL/releases"
-    // 读取 Releases 列表的最新一条（按创建时间倒序，包含 beta 等预发布版本）；仓库没有任何 Release 时返回空数组
-    private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=3"
+    // 读取 Releases 列表（按创建时间倒序，包含 beta 等预发布版本）；仓库没有任何 Release 时返回空数组
+    private const val API_URL = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=10"
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 15_000
 
@@ -181,7 +266,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.0-beta12293"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.1-beta12309"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()
@@ -190,15 +275,25 @@ object UpdateChecker {
         .take(12)
         .toList()
 
-    /** 按更新源检查最新版本；自动模式会依次尝试官方源与国内镜像。 */
-    suspend fun check(context: Context, source: UpdateSource): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val order = if (source == UpdateSource.AUTO) UpdateSource.autoOrder else listOf(source)
+    /**
+     * 按更新源与更新通道检查最新版本。
+     * - 国内镜像优先走 gh-proxy，失败自动回退 GitHub 官方源；
+     * - 稳定版通道跳过 GitHub 标记为 pre-release 或版本号带 beta / alpha / rc 的版本（若仓库尚未发布正式版则回退到最新一条，避免永远检测不到更新）；
+     * - Beta 通道接受全部 Release（含预发布版本）。
+     */
+    suspend fun check(
+        context: Context,
+        source: UpdateSource,
+        channel: String = "stable",
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val order = if (source == UpdateSource.GITEE) listOf(UpdateSource.GITEE, UpdateSource.GITHUB) else listOf(source)
         val errors = ArrayList<String>()
         var noRelease = false
         for (candidate in order) {
             try {
-                val raw = fetchLatest(candidate)
-                val info = raw.toInfo(candidate)
+                val releases = fetchReleases(candidate)
+                val picked = pickRelease(releases, channel) ?: throw NoReleaseException()
+                val info = picked.toInfo(candidate)
                 return@withContext UpdateCheckResult(
                     info = info,
                     sourceKey = candidate.key,
@@ -218,6 +313,19 @@ object UpdateChecker {
         throw IOException("检查更新失败：${errors.joinToString("；")}")
     }
 
+    /** 根据更新通道挑选要展示的 Release。 */
+    private fun pickRelease(releases: List<RawRelease>, channel: String): RawRelease? {
+        if (releases.isEmpty()) return null
+        if (channel == "beta") return releases.first()
+        fun isBeta(raw: RawRelease): Boolean {
+            if (raw.prerelease) return true
+            val tag = raw.tagName.lowercase()
+            return tag.contains("beta") || tag.contains("alpha") || tag.contains("rc")
+        }
+        // 稳定版通道：优先正式版；若仓库全是预发布版本，则回退到最新一条（当前 Nexio待办发布均为 beta 版本）
+        return releases.firstOrNull { !isBeta(it) } ?: releases.first()
+    }
+
     // ───────────────────────── 网络读取 ─────────────────────────
 
     private data class RawRelease(
@@ -229,6 +337,7 @@ object UpdateChecker {
         val assetName: String?,
         val assetSize: Long,
         val assetUrl: String?,
+        val prerelease: Boolean = false,
     )
 
     private fun RawRelease.toInfo(source: UpdateSource): UpdateInfo {
@@ -250,7 +359,7 @@ object UpdateChecker {
         )
     }
 
-    private fun fetchLatest(source: UpdateSource): RawRelease {
+    private fun fetchReleases(source: UpdateSource): List<RawRelease> {
         val url = if (source.mirrorPrefix == null) {
             API_URL
         } else {
@@ -289,17 +398,22 @@ object UpdateChecker {
             } catch (_: Throwable) {
                 null
             } ?: throw IOException("更新源返回了无法解析的数据")
-            val obj: JsonObject = when {
-                root.isJsonArray -> root.asJsonArray.firstOrNull { it.isJsonObject }?.asJsonObject
-                    ?: throw NoReleaseException()
-                root.isJsonObject -> root.asJsonObject
+            val objects: List<JsonObject> = when {
+                root.isJsonArray -> root.asJsonArray.filter { it.isJsonObject }.map { it.asJsonObject }
+                    .filter { runCatching { it.get("draft")?.asBoolean }.getOrNull() != true }
+                root.isJsonObject -> {
+                    val obj = root.asJsonObject
+                    if (obj.has("message") && !obj.has("tag_name")) {
+                        val message = runCatching { obj.get("message").asString }.getOrDefault("").take(80)
+                        throw IOException(message.ifBlank { "更新源返回错误" })
+                    }
+                    listOf(obj)
+                }
                 else -> throw IOException("更新源返回了无法解析的数据")
             }
-            if (obj.has("message") && !obj.has("tag_name")) {
-                val message = runCatching { obj.get("message").asString }.getOrDefault("").take(80)
-                throw IOException(message.ifBlank { "更新源返回错误" })
-            }
-            return parseRelease(obj)
+            if (objects.isEmpty()) throw NoReleaseException()
+            return objects.mapNotNull { obj -> runCatching { parseRelease(obj) }.getOrNull() }
+                .ifEmpty { throw IOException("更新信息缺少版本号") }
         } catch (t: Throwable) {
             throw friendlyNetworkError(t)
         } finally {
@@ -338,6 +452,7 @@ object UpdateChecker {
             assetName = assetName,
             assetSize = assetSize,
             assetUrl = assetUrl,
+            prerelease = runCatching { obj.get("prerelease")?.asBoolean }.getOrNull() ?: false,
         )
     }
 

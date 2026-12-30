@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,14 +51,41 @@ import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
+import com.youxu.todo.R
 import com.youxu.todo.ui.components.BlurredTopBar
 import com.youxu.todo.ui.theme.AppGlass
+import com.youxu.todo.ui.theme.AppLightColorScheme
 import com.youxu.todo.ui.theme.appBackgroundBrush
 import com.youxu.todo.ui.theme.appShadow
 import com.youxu.todo.ui.theme.appContentBackdrop
 
 /** 当前发布版本号（与 app/build.gradle.kts 的 versionName 保持一致）。 */
-internal const val APP_VERSION = "v0.1.0-beta12293"
+internal const val APP_VERSION = "v0.1.1-beta12309"
+
+/** 应用图标（Nexio待办 启动图标前景，白底 G2 连续圆角底座）。 */
+@Composable
+internal fun AppIconBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    corner: Dp = 11.dp,
+    iconPadding: Dp = 4.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .continuousBackground(AppLightColorScheme.background, corner),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_foreground),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(iconPadding),
+        )
+    }
+}
 
 /** 项目仓库地址。 */
 internal const val PROJECT_REPO_URL = "https://github.com/FQ-1096728/Nexio-ToDo"
@@ -238,6 +268,7 @@ internal fun SettingsPageScaffold(
     backdrop: LayerBackdrop,
     onBack: () -> Unit,
     backContentDescription: String = "返回",
+    endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float) -> Unit)? = null,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (padding: PaddingValues, behavior: SharedScrollBehavior, layoutDirection: LayoutDirection) -> Unit,
 ) {
@@ -266,6 +297,7 @@ internal fun SettingsPageScaffold(
                             shadowAlpha = shadowAlpha,
                         )
                     },
+                    endAction = endAction,
                 )
             }
         },
@@ -314,9 +346,13 @@ internal fun SettingsPageLayer(
 }
 
 /** 简单的系统提示。 */
-internal fun toast(context: Context, message: String) {
+internal fun toast(context: Context, message: String, longDuration: Boolean = false) {
     try {
-        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context.applicationContext,
+            message,
+            if (longDuration) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+        ).show()
     } catch (_: Throwable) {
         // 系统提示不可用时静默忽略
     }

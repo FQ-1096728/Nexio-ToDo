@@ -416,9 +416,20 @@ class TodoRepository private constructor(context: Context) {
         }
         val settings = AppSettings(
             themeMode = rawSettings?.themeMode ?: ThemeMode.SYSTEM,
+            monetColor = rawSettings?.monetColor ?: false,
             materialLevel = materialLevel,
+            progressiveBlurStyle = rawSettings?.progressiveBlurStyle
+                ?.takeIf { it == "default" || it == "coui" } ?: "default",
+            superIslandGlow = rawSettings?.superIslandGlow ?: false,
             glassSoftDefaultApplied = true,
             languageTag = AppLanguage.fromTag(rawSettings?.languageTag).tag,
+            mainUiStyle = rawSettings?.mainUiStyle
+                ?.takeIf { it == "default" || it == "immersive" } ?: "default",
+            defaultHomepage = rawSettings?.defaultHomepage
+                ?.takeIf { it == "today" || it == "all" || it == "calendar" } ?: "today",
+            predictiveBack = rawSettings?.predictiveBack,
+            hapticFeedback = rawSettings?.hapticFeedback,
+            onboardingCompleted = rawSettings?.onboardingCompleted ?: false,
             backupFolderUri = rawSettings?.backupFolderUri ?: "",
             webDavUrl = rawSettings?.webDavUrl ?: "",
             webDavUser = rawSettings?.webDavUser ?: "",
@@ -427,6 +438,9 @@ class TodoRepository private constructor(context: Context) {
             webDavAutoUpload = rawSettings?.webDavAutoUpload ?: false,
             lastBackupAt = rawSettings?.lastBackupAt ?: 0L,
             updateSourceKey = UpdateSource.fromKey(rawSettings?.updateSourceKey).key,
+            updateChannel = rawSettings?.updateChannel
+                ?.takeIf { it == "stable" || it == "beta" } ?: "stable",
+            updateLastCheckDate = rawSettings?.updateLastCheckDate ?: "",
             updateAutoCheck = rawSettings?.updateAutoCheck ?: true,
             updateReminder = rawSettings?.updateReminder ?: true,
             updateSkippedTag = rawSettings?.updateSkippedTag ?: "",

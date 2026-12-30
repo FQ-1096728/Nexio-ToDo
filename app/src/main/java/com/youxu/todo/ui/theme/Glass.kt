@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.material.NexioMaterial
@@ -45,7 +47,8 @@ import com.haooz.softglass.platform.isRenderEffectSupported
 object AppGlass {
     const val DEFAULT_LEVEL_KEY = "soft"
     val levelKeys: List<String> = listOf("soft", "liquid", "frosted", "none")
-    val levelLabels: List<String> = listOf("柔光", "液态", "磨砂", "关闭")
+    /** 档位展示名（与 Nexio课程表 的材质档位文案一致）。 */
+    val levelLabels: List<String> = listOf("柔光玻璃", "液态玻璃", "清透磨砂", "无材质")
 
     /** 页面内容采样层的录制分辨率（0.5 = 半分辨率）。 */
     const val CONTENT_RECORD_SCALE = 0.5f
@@ -70,11 +73,11 @@ object AppGlass {
     }
 
     fun summary(key: String): String = when (key) {
-        "soft" -> "柔光 · 完整折射与方向光"
-        "liquid" -> "液态 · 折射流动、清透调色"
-        "frosted" -> "磨砂 · 无折射与边光，更省性能"
-        "none" -> "关闭 · 最省电、兼容性最好"
-        else -> "关闭 · 最省电、兼容性最好"
+        "soft" -> "柔光玻璃 · 完整折射与方向光"
+        "liquid" -> "液态玻璃 · 折射流动、清透调色"
+        "frosted" -> "清透磨砂 · 无折射与边光，更省性能"
+        "none" -> "无材质 · 最省电、兼容性最好"
+        else -> "无材质 · 最省电、兼容性最好"
     }
 
     /** 唯一的材质档位写入入口（SoftGlass 档位经由 NexioMaterial 生效）。 */
@@ -94,12 +97,15 @@ object AppGlass {
  * 材质关闭、未挂采样层或设备不支持 RenderEffect 时退化为同形状的纯色表面。
  *
  * @param backdrop 采样层；页面内容里的内联玻璃必须传只录纯背景的那一层（baseBackdrop）
+ * @param cornerRadius 玻璃着色器使用的 G2 圆角半径；不传时 SoftGlass 默认取短边一半（胶囊形），
+ *        非胶囊形状（如大尺寸抽屉面板）必须显式传入，否则玻璃体 / 边缘折射会被渲染成椭圆或胶囊形。
  */
 @Composable
 fun Modifier.appGlassSurface(
     backdrop: GlassBackdrop?,
     shape: Shape,
     containerColor: Color,
+    cornerRadius: Dp? = null,
 ): Modifier {
     val glassEffectsOn = backdrop != null &&
         NexioMaterial.glassEffectsEnabled() &&
@@ -107,12 +113,14 @@ fun Modifier.appGlassSurface(
     if (!glassEffectsOn) return background(containerColor, shape)
     val isDark = NexioTheme.isDark
     val blurDp = NexioMaterial.glassBlurDp()
-    val glassStyle = NexioMaterial.chromeGlassStyle(
+    val baseStyle = NexioMaterial.chromeGlassStyle(
         base = NexioGlassStyle,
         isDark = isDark,
     )
+    val glassStyle = if (cornerRadius != null) baseStyle.copy(cornerRadius = cornerRadius) else baseStyle
+    val radiusPx: Float? = cornerRadius?.let { with(LocalDensity.current) { it.toPx() } }
     val shapeBlock: () -> Shape = remember(shape) { { shape } }
-    val effects: GlassEffectScope.() -> Unit = remember(blurDp, glassStyle) {
+    val effects: GlassEffectScope.() -> Unit = remember(blurDp, glassStyle, radiusPx) {
         {
             blur(blurDp.dp.toPx())
             runtimeShaderEffect(
@@ -124,6 +132,7 @@ fun Modifier.appGlassSurface(
                     style = glassStyle,
                     width = size.width,
                     height = size.height,
+                    radiusPx = radiusPx,
                 )
             }
         }
