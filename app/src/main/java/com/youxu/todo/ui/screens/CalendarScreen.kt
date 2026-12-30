@@ -689,7 +689,7 @@ private fun CalendarHabitCard(
                 )
                 Spacer(Modifier.size(3.dp))
                 NexioText(
-                    text = if (streak > 0) "连续 $streak 天" else "按计划坚持打卡",
+                    text = if (streak > 0) "连续 $streak ${habit.period.streakUnit}" else "按计划坚持打卡",
                     style = NexioTheme.textStyles.footnote1,
                     color = if (streak > 0) scheme.primary else muted,
                     maxLines = 1,

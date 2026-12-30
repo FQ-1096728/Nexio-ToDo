@@ -73,12 +73,26 @@ data class Task(
     val doneMilestones: Int get() = milestones.count { it.done }
 }
 
-/** 打卡习惯：weekdays 为 ISO 星期序号（周一 = 1 … 周日 = 7）。 */
+/** 打卡周期：每日 / 每周 / 每月 / 每年，具体日期以习惯创建日为锚点。 */
+enum class HabitPeriod(
+    val label: String,
+    val streakUnit: String,
+    val summary: String,
+) {
+    DAILY("每日", "天", "每天打卡"),
+    WEEKLY("每周", "周", "每周打卡一次（按创建日所在星期）"),
+    MONTHLY("每月", "月", "每月打卡一次（按创建日日期）"),
+    YEARLY("每年", "年", "每年打卡一次（按创建日月日）"),
+}
+
+/** 打卡习惯：period 为打卡周期，旧版 weekdays 仅用于数据迁移。 */
 data class Habit(
     val id: String = "",
     val name: String = "",
     val note: String = "",
-    val weekdays: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7),
+    val period: HabitPeriod = HabitPeriod.DAILY,
+    /** 旧版「每周打卡日」（ISO 星期序号），仅用于读取历史数据迁移为 period。 */
+    val weekdays: List<Int>? = null,
     val reminderHour: Int? = null,
     val reminderMinute: Int = 0,
     val linkSystemAlarm: Boolean = false,
@@ -89,7 +103,7 @@ data class Habit(
     val tags: List<String> = emptyList(),
 ) {
     val hasReminder: Boolean get() = reminderHour != null
-    val isDaily: Boolean get() = weekdays.size == 7
+    val isDaily: Boolean get() = period == HabitPeriod.DAILY
 }
 
 enum class ThemeMode(val label: String) {

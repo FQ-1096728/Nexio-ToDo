@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.youxu.todo.data.AppData
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
+import com.youxu.todo.data.HabitStats
 import com.youxu.todo.data.Task
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -78,7 +79,7 @@ object ReminderScheduler {
         val habitAlarmIds = HashSet<String>()
         data.habits.forEach { habit ->
             val triggerAt = nextHabitTriggerMillis(habit)
-            if (habit.reminderHour != null && habit.weekdays.isNotEmpty() && triggerAt != null) {
+            if (habit.reminderHour != null && triggerAt != null) {
                 setAlarm(am, triggerAt, habitPendingIntent(context, habit.id))
                 habitAlarmIds.add(habit.id)
             } else {
@@ -140,7 +141,7 @@ object ReminderScheduler {
     fun scheduleHabit(context: Context, habit: Habit) {
         val alarmManager = alarmManager(context)
         val triggerAt = nextHabitTriggerMillis(habit)
-        if (habit.reminderHour == null || habit.weekdays.isEmpty() || triggerAt == null) {
+        if (habit.reminderHour == null || triggerAt == null) {
             cancelHabit(context, habit.id)
             return
         }
@@ -157,10 +158,10 @@ object ReminderScheduler {
     /** 下一次需要提醒的打卡时间（毫秒）；没有可提醒时段时返回 null。 */
     fun nextHabitTriggerMillis(habit: Habit, now: LocalDateTime = LocalDateTime.now()): Long? {
         val hour = habit.reminderHour ?: return null
-        if (habit.weekdays.isEmpty()) return null
-        for (offset in 0L..7L) {
+        // 最长覆盖一个闰年周期，确保「每年」习惯也能找到下一次计划日
+        for (offset in 0L..400L) {
             val date = now.toLocalDate().plusDays(offset)
-            if (!habit.weekdays.contains(date.dayOfWeek.value)) continue
+            if (!HabitStats.isScheduled(habit, date)) continue
             val candidate = date.atTime(hour, habit.reminderMinute)
             if (candidate.isAfter(now)) {
                 return candidate.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

@@ -388,14 +388,20 @@ class TodoRepository private constructor(context: Context) {
             )
         }
         val habits = (raw.habits ?: emptyList()).map { habit ->
+            val legacyWeekdays = habit.weekdays
+            val period = habit.period
+                ?: if (legacyWeekdays == null || legacyWeekdays.size >= 7) {
+                    HabitPeriod.DAILY
+                } else {
+                    HabitPeriod.WEEKLY
+                }
             habit.copy(
                 id = habit.id ?: newId(),
                 name = habit.name ?: "",
                 note = habit.note ?: "",
-                weekdays = (habit.weekdays ?: listOf(1, 2, 3, 4, 5, 6, 7))
-                    .filter { it in 1..7 }
-                    .distinct()
-                    .ifEmpty { listOf(1, 2, 3, 4, 5, 6, 7) },
+                period = period,
+                weekdays = null,
+                createdAt = (habit.createdAt ?: 0L).takeIf { it > 0L } ?: System.currentTimeMillis(),
                 checkIns = (habit.checkIns ?: emptyList()).filterNotNull(),
                 tags = cleanAssignedTags(habit.tags),
             )
@@ -522,7 +528,7 @@ class TodoRepository private constructor(context: Context) {
                     id = newId(),
                     name = "每日阅读 30 分钟",
                     note = "睡前放下手机，读纸质书。",
-                    weekdays = listOf(1, 2, 3, 4, 5, 6, 7),
+                    period = HabitPeriod.DAILY,
                     reminderHour = 21,
                     reminderMinute = 30,
                     createdAt = now,
@@ -532,7 +538,7 @@ class TodoRepository private constructor(context: Context) {
                     id = newId(),
                     name = "晨间拉伸",
                     note = "起床后拉伸 10 分钟。",
-                    weekdays = listOf(1, 2, 3, 4, 5),
+                    period = HabitPeriod.WEEKLY,
                     reminderHour = 7,
                     reminderMinute = 30,
                     createdAt = now,

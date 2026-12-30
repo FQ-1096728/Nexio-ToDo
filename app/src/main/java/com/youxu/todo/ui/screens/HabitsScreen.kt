@@ -91,7 +91,7 @@ fun HabitsScreen(
                 EmptyStateCard(
                     icon = NexioIcons.Stopwatch,
                     title = "还没有打卡习惯",
-                    summary = "设定提醒与重复日，每天打卡",
+                    summary = "设定打卡周期与提醒，按周期坚持打卡",
                     action = {
                         Button(
                             onClick = onAddHabit,

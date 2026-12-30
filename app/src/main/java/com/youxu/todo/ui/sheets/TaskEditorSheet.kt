@@ -59,6 +59,7 @@ import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
 import com.youxu.todo.data.DateUtils
 import com.youxu.todo.data.Habit
+import com.youxu.todo.data.HabitPeriod
 import com.youxu.todo.data.Milestone
 import com.youxu.todo.data.Priority
 import com.youxu.todo.data.Task
@@ -66,7 +67,6 @@ import com.youxu.todo.data.TaskKind
 import com.youxu.todo.data.cleanTagName
 import com.youxu.todo.data.newId
 import com.youxu.todo.ui.components.FieldLabel
-import com.youxu.todo.ui.components.OptionChoiceButton
 import com.youxu.todo.ui.components.SelectableChip
 import com.youxu.todo.ui.theme.appTextBlur
 import java.time.LocalDate
@@ -129,8 +129,7 @@ fun TaskEditorSheet(
         )
     }
 
-    var weekdays by remember(request) { mutableStateOf(setOf(1, 2, 3, 4, 5, 6, 7)) }
-    var weekdayError by remember(request) { mutableStateOf(false) }
+    var period by remember(request) { mutableStateOf(HabitPeriod.DAILY) }
 
     var showTitleError by remember(request) { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -213,19 +212,13 @@ fun TaskEditorSheet(
         }
     } ?: "未设置"
     val timeText = DateUtils.formatTime(hour, minute)
-    val weekdaySummary = if (weekdays.isEmpty()) {
-        "未选择任何一天"
-    } else {
-        "每周 " + weekdays.sorted().joinToString("、") { "周" + DateUtils.weekdayShort(it) } + " 打卡"
-    }
+    val periodSummary = period.summary
 
     val onSaveClick: () -> Unit = {
         val trimmedTitle = title.trim()
         showTitleError = trimmedTitle.isEmpty()
-        if (isHabit) weekdayError = weekdays.isEmpty()
         when {
             trimmedTitle.isEmpty() -> level = 0
-            isHabit && weekdays.isEmpty() -> level = 1
             else -> {
                 if (isHabit) {
                     // 「打卡任务」写入打卡习惯列表，之后可在打卡页与今日页打卡，并参与到点提醒
@@ -234,11 +227,11 @@ fun TaskEditorSheet(
                             id = newId(),
                             name = trimmedTitle,
                             note = notes.trim(),
-                            weekdays = weekdays.sorted(),
+                            period = period,
                             reminderHour = if (alarmEnabled) hour else null,
                             reminderMinute = if (alarmEnabled) minute else 0,
                             linkSystemAlarm = alarmEnabled && linkSystemAlarm,
-                            createdAt = 0L,
+                            createdAt = System.currentTimeMillis(),
                             checkIns = emptyList(),
                             tags = selectedTags,
                         ),
@@ -289,7 +282,7 @@ fun TaskEditorSheet(
     val actionBounds = rememberSheetActionBounds()
     val contentKey = listOf(
         level, title, notes, kind, priority, dueDate, hasTime, hour, minute,
-        alarmEnabled, linkSystemAlarm, linkSystemCalendar, milestones, weekdays, showTitleError, weekdayError,
+        alarmEnabled, linkSystemAlarm, linkSystemCalendar, milestones, period, showTitleError,
         showDatePicker, showTimePicker, showDeleteConfirm, show,
         selectedTags, availableTags, tagInput, tagError,
         expandedPanel, priorityChosen, kindChosen,
@@ -488,70 +481,17 @@ fun TaskEditorSheet(
 
                         // ── 打卡周期选择 ─────────────────────────────────────
                         EditorCard {
-                            FieldLabel(text = "打卡周期选择")
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                (1..7).forEach { day ->
-                                    val selected = day in weekdays
-                                    OptionChoiceButton(
-                                        text = DateUtils.weekdayShort(day),
-                                        selected = selected,
-                                        onClick = {
-                                            weekdays = if (selected) weekdays - day else weekdays + day
-                                            if (weekdays.isNotEmpty()) weekdayError = false
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OptionChoiceButton(
-                                    text = "每天",
-                                    selected = weekdays.size == 7,
-                                    onClick = {
-                                        weekdays = (1..7).toSet()
-                                        weekdayError = false
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OptionChoiceButton(
-                                    text = "工作日",
-                                    selected = weekdays == (1..5).toSet(),
-                                    onClick = {
-                                        weekdays = (1..5).toSet()
-                                        weekdayError = false
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OptionChoiceButton(
-                                    text = "周末",
-                                    selected = weekdays == setOf(6, 7),
-                                    onClick = {
-                                        weekdays = setOf(6, 7)
-                                        weekdayError = false
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            HabitPeriodSelector(
+                                period = period,
+                                onSelect = { period = it },
+                                backdrop = holder.value ?: backdrop,
+                            )
                             NexioText(
-                                text = weekdaySummary,
+                                text = periodSummary,
                                 style = NexioTheme.textStyles.footnote1,
-                                color = if (weekdayError) scheme.error else scheme.onSurfaceVariantSummary,
+                                color = scheme.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
-                            if (weekdayError) {
-                                NexioText(
-                                    text = "至少选择一天作为打卡日",
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = scheme.error,
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                )
-                            }
                         }
 
                         // ── 打卡提醒 ─────────────────────────────────────────

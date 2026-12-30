@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
@@ -54,6 +57,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.continuousBackground
 import com.haooz.softglass.shape.continuousClip
+import com.youxu.todo.data.HabitPeriod
 import com.youxu.todo.ui.components.TopBarBlurBand
 import com.youxu.todo.ui.theme.AppGlass
 import com.youxu.todo.ui.theme.appContentBackdrop
@@ -348,4 +352,34 @@ fun SheetPickerRow(
             modifier = Modifier.size(16.dp),
         )
     }
+}
+
+/**
+ * 打卡周期选择器：与「应用材质效果」一致的下拉选择行，
+ * 左侧标题「打卡周期选择」，右侧当前周期按钮（每日 / 每周 / 每月 / 每年），点击展开选项。
+ */
+@Composable
+fun HabitPeriodSelector(
+    period: HabitPeriod,
+    onSelect: (HabitPeriod) -> Unit,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    val entry = DropdownEntry(
+        items = HabitPeriod.entries.map { item ->
+            DropdownItem(
+                text = item.label,
+                selected = item == period,
+                onClick = { onSelect(item) },
+            )
+        },
+    )
+    OptionDropdownMenu(
+        title = "打卡周期选择",
+        entry = entry,
+        modifier = modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+        collapseOnSelection = true,
+        liquidGlassBackdrop = backdrop,
+    )
 }

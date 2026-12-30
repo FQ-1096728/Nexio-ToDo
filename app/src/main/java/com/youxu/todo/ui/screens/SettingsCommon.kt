@@ -60,7 +60,7 @@ import com.youxu.todo.ui.theme.appShadow
 import com.youxu.todo.ui.theme.appContentBackdrop
 
 /** 当前发布版本号（与 app/build.gradle.kts 的 versionName 保持一致）。 */
-internal const val APP_VERSION = "v0.1.1-beta12309"
+internal const val APP_VERSION = "v0.1.1-beta12310"
 
 /** 应用图标（Nexio待办 启动图标前景，白底 G2 连续圆角底座）。 */
 @Composable

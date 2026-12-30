@@ -58,6 +58,7 @@ fun HabitCard(
     val checkedToday = HabitStats.isChecked(habit, today)
     val streak = HabitStats.currentStreak(habit, today)
     val best = HabitStats.bestStreak(habit)
+    val unit = habit.period.streakUnit
     val weekDates = DateUtils.weekDates(today)
 
     Card(
@@ -97,14 +98,14 @@ fun HabitCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     NexioText(
-                        text = if (streak > 0) "连续 $streak 天" else "今天开始打卡",
+                        text = if (streak > 0) "连续 $streak $unit" else "今天开始打卡",
                         style = NexioTheme.textStyles.footnote1,
                         color = if (streak > 0) scheme.primary else muted,
                         maxLines = 1,
                     )
                     if (best > streak && best > 0) {
                         NexioText(
-                            text = "最佳 $best 天",
+                            text = "最佳 $best $unit",
                             style = NexioTheme.textStyles.footnote1,
                             color = muted,
                             maxLines = 1,

@@ -42,8 +42,22 @@ object TaskStats {
 
 /** 打卡 / 连续天数统计。 */
 object HabitStats {
-    fun isScheduled(habit: Habit, date: LocalDate): Boolean =
-        habit.weekdays.contains(date.dayOfWeek.value)
+    /** 周期锚点：习惯创建当天，决定每周打卡的星期、每月打卡的日期与每年打卡的月日。 */
+    private fun anchorDate(habit: Habit): LocalDate =
+        if (habit.createdAt > 0L) DateUtils.toLocalDate(habit.createdAt) else DateUtils.today()
+
+    fun isScheduled(habit: Habit, date: LocalDate): Boolean {
+        val anchor = anchorDate(habit)
+        return when (habit.period) {
+            HabitPeriod.DAILY -> true
+            HabitPeriod.WEEKLY -> date.dayOfWeek == anchor.dayOfWeek
+            HabitPeriod.MONTHLY ->
+                date.dayOfMonth == anchor.dayOfMonth.coerceAtMost(date.lengthOfMonth())
+            HabitPeriod.YEARLY ->
+                date.monthValue == anchor.monthValue &&
+                    date.dayOfMonth == anchor.dayOfMonth.coerceAtMost(date.lengthOfMonth())
+        }
+    }
 
     fun isChecked(habit: Habit, date: LocalDate): Boolean =
         habit.checkIns.contains(DateUtils.dateKey(date))
