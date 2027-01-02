@@ -9,6 +9,7 @@
 - 构建：`./gradlew assembleDebug :app:lintDebug`（JDK 17+，本地使用 JDK 21；compileSdk 37，minSdk 26，targetSdk 36）。
 - 打包：产物复制到 `apk/NexioToDo+v版本号.apk`；**保留旧 APK 作为回退包**（`-prev` / `-rollback-日期` 命名，均被 `.gitignore` 忽略，仅最终 APK 入库）。
 - 版本号以用户要求为准，同步修改 `app/build.gradle.kts` 的 `versionName/versionCode`、`ui/screens/SettingsCommon.kt` 的 `APP_VERSION`、`data/UpdateChecker.kt` 的回退版本号与 `README.md`。
+- **签名固定，严禁更改**：`app/build.gradle.kts` 的 `signingConfigs["fixed"]` 同时用于 debug / release，固定指向 `signing/youxu-todo.keystore`（alias `androiddebugkey`，store/key 密码 `android`，证书 SHA-256 `8de44e69f0c7c9d4c6fb230c97a3032647b66b86298ee4eb1ef1279d7d0ec77d`）。**禁止重新生成、覆盖或替换该 keystore 或改动签名配置**；`signing/` 已被 `.gitignore` 忽略、不得提交，仓库外备份保留在 `Documents/NexioToDo-signing-backup/youxu-todo.keystore`。打包后需用 `apksigner verify --print-certs` 确认证书指纹保持一致。
 
 ## 2. 玻璃材质渲染：统一使用 SoftGlass（唯一入口 `AppGlass`）
 

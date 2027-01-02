@@ -88,6 +88,24 @@ data class ChangelogEntry(
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v0.2-alpha2612",
+        date = "2027-01-02",
+        changes = listOf(
+            "标签管理支持长按批量删除，预设标签也可删除",
+            "日历页：顶部改为居中椭圆日期按钮（点击选择年月日），日期格子增加分割线，单日卡片缩短并以 NexioUI 形态转场展开",
+            "日历页「今天」按钮移至底部导航栏上方并以导航栏同款玻璃材质渲染",
+            "进入设置页使用 NexioUI 弧形弯折动画",
+        ),
+    ),
+    ChangelogEntry(
+        version = "v0.1.1-beta121",
+        date = "2027-01-02",
+        changes = listOf(
+            "日历页全新改版：全屏月历，左右滑动切换月份；点击日期展开全屏日期卡片，卡片内左右滑动切换相邻日期",
+            "任务 / 长期目标 / 打卡习惯编辑器支持删除自定义标签（预设标签不可删除），删除后自动从所有事项移除",
+        ),
+    ),
+    ChangelogEntry(
         version = "v0.1.1-beta12311",
         date = "2026-12-30",
         changes = listOf(
@@ -280,7 +298,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.1.1-beta12311"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.2-alpha2612"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()

@@ -1,4 +1,5 @@
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.InputFile
@@ -24,16 +25,39 @@ android {
         applicationId = "com.youxu.todo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "v0.1.1-beta12311"
+        versionCode = 26
+        versionName = "v0.2-alpha2612"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    // 固定签名：沿用当前签名证书（SHA-256: 8de44e69...d7d0ec77d），
+    // 严禁重新生成或替换 signing/youxu-todo.keystore，否则已安装用户无法覆盖升级。
+    // 签名文件被 .gitignore 排除、不随仓库提交；仓库外备份见 Documents/NexioToDo-signing-backup。
+    signingConfigs {
+        create("fixed") {
+            val fixedKeystore = rootProject.file("signing/youxu-todo.keystore")
+            if (!fixedKeystore.exists()) {
+                throw GradleException(
+                    "缺少固定签名文件：${fixedKeystore.absolutePath}。" +
+                        "请从备份恢复该文件；严禁重新生成或更换签名。"
+                )
+            }
+            storeFile = fixedKeystore
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
+            signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

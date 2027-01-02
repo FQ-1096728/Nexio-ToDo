@@ -16,9 +16,10 @@ captures/
 local.properties
 *.jks
 *.keystore
+signing/
 
 # 只保留发布用的最终 APK，回退包与临时产物不入库
-!apk/NexioToDo+v0.1.1-beta12311.apk
+!apk/NexioToDo+v0.2-alpha2612.apk
 apk/*-prev.apk
 apk/*-rollback*.apk
 apk/*.idsig

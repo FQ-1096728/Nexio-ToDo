@@ -1,7 +1,9 @@
 package com.youxu.todo.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -108,7 +109,8 @@ fun PriorityBadge(priority: Priority, modifier: Modifier = Modifier) {
     )
 }
 
-/** 可选胶囊：选中态用 primary 实底，未选中用 secondaryContainer 底。 */
+/** 可选胶囊：选中态用 primary 实底，未选中用 secondaryContainer 底；支持长按进入批量选择。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SelectableChip(
     text: String,
@@ -117,14 +119,20 @@ fun SelectableChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     dotColor: Color? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val scheme = NexioTheme.colorScheme
     Row(
         modifier = modifier
             .background(if (selected) scheme.primary else scheme.secondaryContainer, ContinuousCapsule)
             // 裁剪到 G2 胶囊轮廓，避免按压反馈的方形高亮溢出圆角外
-            .clip(ContinuousCapsule)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .continuousClip(50.dp)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

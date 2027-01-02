@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,17 +26,13 @@ import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.blurbottomsheet.BackdropHolder
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.button.ButtonDefaults
-import com.haooz.nexioui.button.FlatIconButton
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Delete
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.youxu.todo.data.MAX_TAG_LENGTH
-import com.youxu.todo.data.PresetTags
 import com.youxu.todo.data.cleanTagName
 import com.youxu.todo.ui.components.FieldLabel
 import com.youxu.todo.ui.components.SelectableChip
@@ -45,7 +40,7 @@ import com.youxu.todo.ui.components.SelectableChip
 /**
  * 「按标签查看」底部弹窗：
  * - 点选任意标签即可关闭弹窗并在「全部」页按该标签筛选；
- * - 预设标签不可删除；自定义标签可通过右侧删除按钮确认后移除，
+ * - 长按任意标签（含预设标签）进入批量选择，确认后移除所选标签，
  *   移除时所有事项上的该标签也会一并清理。
  */
 @Composable
@@ -57,17 +52,24 @@ fun TagManagerSheet(
     onDismissRequest: () -> Unit,
     onSelectTag: (String?) -> Unit,
     onAddTag: (String) -> Boolean,
-    onDeleteTag: (String) -> Unit,
+    onDeleteTags: (List<String>) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var deleteSelection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingDelete by remember { mutableStateOf<Set<String>?>(null) }
+    val activeSelection = remember(deleteSelection, tags) {
+        deleteSelection.filter { it in tags }.toSet()
+    }
 
     LaunchedEffect(show) {
         if (!show) {
             input = ""
             error = null
+            selecting = false
+            deleteSelection = emptySet()
             pendingDelete = null
         }
     }
@@ -98,7 +100,10 @@ fun TagManagerSheet(
         onSheetContentBackdropCreated = { holder.value = it },
         liquidGlassBackdrop = backdrop,
         startAction = { SheetCloseAction(onClose = onDismissRequest, backdrop = backdrop) },
-        contentRecordKey = listOf(tags, selectedTag, input, error, pendingDelete, show),
+        contentRecordKey = listOf(
+            tags, selectedTag, input, error, pendingDelete,
+            selecting, deleteSelection, show,
+        ),
         contentMustRecord = { scroll.isScrollInProgress },
     ) {
         // 高度按内容自适应（上限 440dp）：内容少时底部不留大片空白，标签很多时可在卡片内滚动
@@ -122,43 +127,89 @@ fun TagManagerSheet(
                 ) {
                     SelectableChip(
                         text = "全部标签",
-                        selected = selectedTag == null,
+                        selected = !selecting && selectedTag == null,
                         onClick = {
+                            selecting = false
+                            deleteSelection = emptySet()
                             onSelectTag(null)
                             onDismissRequest()
                         },
                     )
                     tags.forEach { tag ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            SelectableChip(
-                                text = "#$tag",
-                                selected = selectedTag == tag,
-                                onClick = {
+                        SelectableChip(
+                            text = "#$tag",
+                            selected = if (selecting) tag in activeSelection else selectedTag == tag,
+                            onClick = {
+                                if (selecting) {
+                                    deleteSelection = if (tag in activeSelection) {
+                                        activeSelection - tag
+                                    } else {
+                                        activeSelection + tag
+                                    }
+                                } else {
                                     onSelectTag(tag)
                                     onDismissRequest()
-                                },
-                            )
-                            if (tag !in PresetTags) {
-                                FlatIconButton(
-                                    onClick = { pendingDelete = tag },
-                                    backgroundColor = scheme.secondaryContainer,
-                                    modifier = Modifier.size(34.dp),
-                                    minWidth = 34.dp,
-                                    minHeight = 34.dp,
-                                    content = {
-                                        Icon(
-                                            imageVector = NexioIcons.Delete,
-                                            contentDescription = "删除自定义标签 $tag",
-                                            tint = scheme.error,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                                }
+                            },
+                            onLongClick = {
+                                if (!selecting) {
+                                    selecting = true
+                                    deleteSelection = setOf(tag)
+                                } else {
+                                    deleteSelection = if (tag in activeSelection) {
+                                        activeSelection - tag
+                                    } else {
+                                        activeSelection + tag
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+                if (selecting) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NexioText(
+                            text = "已选 ${activeSelection.size} 个",
+                            style = NexioTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceVariantSummary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FlatTextButton(
+                            text = "取消",
+                            onClick = {
+                                selecting = false
+                                deleteSelection = emptySet()
+                            },
+                            minWidth = 48.dp,
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                        FlatTextButton(
+                            text = if (activeSelection.size == tags.size) "清空" else "全选",
+                            onClick = {
+                                deleteSelection = if (activeSelection.size == tags.size) {
+                                    emptySet()
+                                } else {
+                                    tags.toSet()
+                                }
+                            },
+                            minWidth = 48.dp,
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                        FlatTextButton(
+                            text = "删除${if (activeSelection.isEmpty()) "" else "(${activeSelection.size})"}",
+                            onClick = { if (activeSelection.isNotEmpty()) pendingDelete = activeSelection },
+                            enabled = activeSelection.isNotEmpty(),
+                            minWidth = 48.dp,
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.textButtonColors(textColor = scheme.error),
+                        )
                     }
                 }
             }
@@ -204,7 +255,7 @@ fun TagManagerSheet(
                     )
                 } else {
                     NexioText(
-                        text = "共 ${tags.size} 个标签",
+                        text = "共 ${tags.size} 个标签 · 长按可批量删除",
                         style = NexioTheme.textStyles.footnote1,
                         color = scheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -218,15 +269,17 @@ fun TagManagerSheet(
 
     ConfirmDialog(
         show = pendingDelete != null,
-        title = "删除自定义标签？",
-        summary = "「#${pendingDelete.orEmpty()}」将从所有事项上移除，事项本身不受影响。",
+        title = "删除所选标签？",
+        summary = "选中的 ${pendingDelete?.size ?: 0} 个标签将从所有事项上移除，事项本身不受影响。",
         confirmText = "删除",
         backdrop = holder.value ?: backdrop,
         onDismissRequest = { pendingDelete = null },
         onConfirm = {
-            val target = pendingDelete
+            val targets = pendingDelete.orEmpty().toList()
             pendingDelete = null
-            if (target != null) onDeleteTag(target)
+            selecting = false
+            deleteSelection = emptySet()
+            if (targets.isNotEmpty()) onDeleteTags(targets)
         },
     )
 }

@@ -311,19 +311,39 @@ class TodoRepository private constructor(context: Context) {
         return true
     }
 
-    /** 删除自定义标签，并同步从所有任务 / 长期目标 / 打卡习惯上移除；预设标签不可删除。 */
+    /** 删除单个标签（预设与自定义均可删除），并同步从所有任务 / 长期目标 / 打卡习惯上移除。 */
     fun deleteTag(tag: String): Boolean {
-        if (tag in PresetTags) return false
+        if (tag !in _data.value.tags) return false
+        deleteTags(listOf(tag))
+        return true
+    }
+
+    /** 批量删除标签（预设与自定义均可删除），并同步从所有事项 / 打卡习惯上移除。 */
+    fun deleteTags(tags: Collection<String>) {
         val current = _data.value
-        if (tag !in current.tags) return false
+        val targets = tags.filter { it in current.tags }.toSet()
+        if (targets.isEmpty()) return
         val tasks = current.tasks.map { task ->
-            if (tag in task.tags) task.copy(tags = task.tags - tag) else task
+            if (task.tags.any { it in targets }) {
+                task.copy(tags = task.tags.filterNot { it in targets })
+            } else {
+                task
+            }
         }
         val habits = current.habits.map { habit ->
-            if (tag in habit.tags) habit.copy(tags = habit.tags - tag) else habit
+            if (habit.tags.any { it in targets }) {
+                habit.copy(tags = habit.tags.filterNot { it in targets })
+            } else {
+                habit
+            }
         }
-        commit(current.copy(tasks = tasks, habits = habits, tags = current.tags - tag))
-        return true
+        commit(
+            current.copy(
+                tasks = tasks,
+                habits = habits,
+                tags = current.tags.filterNot { it in targets },
+            )
+        )
     }
 
     // ───────────────────────── 设置与清理 ─────────────────────────
@@ -406,11 +426,11 @@ class TodoRepository private constructor(context: Context) {
                 tags = cleanAssignedTags(habit.tags),
             )
         }
-        // 预设标签始终排在前面；旧版本数据没有 tags 字段时自动补齐；同时保留事项上引用到的自定义标签
-        val referencedTags = (raw.tags ?: emptyList()).cleanTags() +
-            tasks.flatMap { it.tags } +
-            habits.flatMap { it.tags }
-        val tags = PresetTags + referencedTags.filterNot { it in PresetTags }.distinct()
+        // 旧版本数据没有 tags 字段时补齐预设标签；已有标签数据时保留用户删除预设标签的结果；
+        // 同时补回事项 / 打卡习惯上仍然引用到的标签
+        val baseTags = if (raw.tags == null) PresetTags else raw.tags.cleanTags()
+        val referencedTags = tasks.flatMap { it.tags } + habits.flatMap { it.tags }
+        val tags = (baseTags + referencedTags).distinct()
         val rawSettings = raw.settings
         val rawMaterial = rawSettings?.materialLevel?.takeIf { it in VALID_MATERIAL_LEVELS }
         val softDefaultApplied = rawSettings?.glassSoftDefaultApplied ?: false
@@ -466,12 +486,9 @@ class TodoRepository private constructor(context: Context) {
             .mapNotNull { raw -> (raw as String?)?.let(::cleanTagName)?.takeIf { it.isNotEmpty() } }
             .distinct()
 
-    /** 保存事项时确保其引用的标签都存在于 [AppData.tags] 中，且预设标签不丢失。 */
-    private fun mergeKnownTags(known: List<String>, assigned: List<String>): List<String> {
-        val merged = known + assigned
-        val presets = PresetTags + merged.filterNot { it in PresetTags }
-        return presets.distinct()
-    }
+    /** 保存事项时确保其引用的标签都存在于 [AppData.tags] 中（不强行补回已删除的预设标签）。 */
+    private fun mergeKnownTags(known: List<String>, assigned: List<String>): List<String> =
+        (known + assigned).distinct()
 
     private fun seedData(): AppData {
         val now = System.currentTimeMillis()

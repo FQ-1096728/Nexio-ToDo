@@ -48,6 +48,7 @@ fun HabitEditorSheet(
     onDelete: (String) -> Unit,
     availableTags: List<String>,
     onAddTag: (String) -> Boolean,
+    onDeleteTags: (List<String>) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val existing = request.habit
@@ -80,6 +81,12 @@ fun HabitEditorSheet(
                 tagError = null
             }
         }
+    }
+    val deleteTags: (List<String>) -> Unit = { tags ->
+        val removed = tags.toSet()
+        selectedTags = selectedTags.filterNot { it in removed }
+        if (tagError != null) tagError = null
+        onDeleteTags(tags)
     }
 
     LaunchedEffect(show) {
@@ -208,6 +215,8 @@ fun HabitEditorSheet(
                     selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag
                 },
                 onAddTag = addTagFromInput,
+                backdrop = holder.value ?: backdrop,
+                onDeleteTags = deleteTags,
             )
 
             // ── 打卡周期 ─────────────────────────────────────────────

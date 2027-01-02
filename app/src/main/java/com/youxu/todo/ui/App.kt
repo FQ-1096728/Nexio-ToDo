@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -53,6 +54,9 @@ import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.icon.extended.Weeks
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.motion.ArcBendAxis
+import com.haooz.nexioui.motion.ArcBendShape
+import com.haooz.nexioui.motion.arcBend
 import com.haooz.nexioui.navstack.MainLayerTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
@@ -85,6 +89,7 @@ import com.youxu.todo.ui.components.HorizontalPageSwitch
 import com.youxu.todo.ui.components.StartupNoticeDialog
 import com.youxu.todo.ui.components.rememberPageSwitchState
 import com.youxu.todo.ui.components.UpdateFoundDialog
+import com.youxu.todo.ui.screens.CalendarDayOverlay
 import com.youxu.todo.ui.screens.CalendarScreen
 import com.youxu.todo.ui.screens.OnboardingScreen
 import com.youxu.todo.ui.screens.SettingsPage
@@ -105,6 +110,8 @@ import com.youxu.todo.ui.theme.isAppDark
 import com.youxu.todo.ui.theme.rememberAppThemeColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.sin
 
 private const val SETTINGS_ROUTE = "settings"
 
@@ -245,6 +252,9 @@ fun YouxuApp(
         var calendarEpochDay by rememberSaveable {
             mutableLongStateOf(DateUtils.today().toEpochDay())
         }
+        // 日期展开卡片是否可见（根层全屏覆盖顶栏 / 底栏）与源日期格子位置（形态转场起点）
+        var calendarDayOpen by rememberSaveable { mutableStateOf(false) }
+        var calendarDaySourceRect by remember { mutableStateOf<Rect?>(null) }
 
         val todayListState = rememberLazyListState()
         val allListState = rememberLazyListState()
@@ -602,16 +612,15 @@ fun YouxuApp(
 
                                     else -> CalendarScreen(
                                         data = data,
-                                        repository = repository,
-                                        listState = calendarListState,
-                                        behavior = scrollBehavior,
                                         contentPadding = padding,
                                         backdrop = backdrop,
                                         inlineBackdrop = baseBackdrop,
                                         selectedDate = LocalDate.ofEpochDay(calendarEpochDay),
                                         onSelectDate = { date -> calendarEpochDay = date.toEpochDay() },
-                                        onEditTask = { task -> openTaskEditor(TaskEditorRequest(task = task)) },
-                                        onEditHabit = { habit -> openHabitEditor(HabitEditorRequest(habit = habit)) },
+                                        onOpenDay = { _, sourceRect ->
+                                            calendarDaySourceRect = sourceRect
+                                            calendarDayOpen = true
+                                        },
                                     )
                                 }
                             }
@@ -627,6 +636,7 @@ fun YouxuApp(
                             onDelete = { habitId -> repository.deleteHabit(habitId) },
                             availableTags = data.tags,
                             onAddTag = { name -> repository.addTag(name) },
+                            onDeleteTags = { tags -> repository.deleteTags(tags) },
                         )
                         TagManagerSheet(
                             show = tagSheetShow,
@@ -641,9 +651,9 @@ fun YouxuApp(
                                 }
                             },
                             onAddTag = { name -> repository.addTag(name) },
-                            onDeleteTag = { tag ->
-                                repository.deleteTag(tag)
-                                if (selectedTag == tag) selectedTag = null
+                            onDeleteTags = { tags ->
+                                repository.deleteTags(tags)
+                                if (selectedTag != null && selectedTag in tags) selectedTag = null
                             },
                         )
 
@@ -678,6 +688,27 @@ fun YouxuApp(
                     }
                 }
 
+                // 日历日期展开卡片：仅打开时挂载，由 NexioUI 形态转场从源日期格子展开 / 收起
+                if (calendarDayOpen) {
+                    CalendarDayOverlay(
+                        date = LocalDate.ofEpochDay(calendarEpochDay),
+                        sourceRect = calendarDaySourceRect,
+                        data = data,
+                        repository = repository,
+                        inlineBackdrop = baseBackdrop,
+                        onDismiss = {
+                            calendarDayOpen = false
+                            calendarDaySourceRect = null
+                        },
+                        onDayChanged = { date -> calendarEpochDay = date.toEpochDay() },
+                        onEditTask = { task -> openTaskEditor(TaskEditorRequest(task = task)) },
+                        onEditHabit = { habit -> openHabitEditor(HabitEditorRequest(habit = habit)) },
+                        onAddTask = { date ->
+                            openTaskEditor(newTaskRequest(TaskKind.SIMPLE, date))
+                        },
+                    )
+                }
+
                 // 设置页：NexioUI 页面栈推入 / 弹出，主界面按同一视差后退，支持预测性返回手势
                 NexioNavStack(
                     routes = settingsRoutes,
@@ -689,14 +720,28 @@ fun YouxuApp(
                     config = navTransition,
                     onBack = { closeSettings() },
                 ) { _, _ ->
-                    SettingsScreen(
-                        data = data,
-                        repository = repository,
-                        backdrop = settingsBackdrop,
-                        onBack = { closeSettings() },
-                        pendingPage = pendingSettingsPage,
-                        onPendingPageHandled = { pendingSettingsPage = null },
-                    )
+                    // 进入设置页：在页面栈推入的同时叠加 NexioUI 弧形弯折（随主转场进度起落）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .arcBend(
+                                shape = ArcBendShape.InwardOutward,
+                                amplitude = {
+                                    val p = mainTransition.value.coerceIn(0f, 1f)
+                                    0.35f * sin(PI.toFloat() * p)
+                                },
+                                axis = ArcBendAxis.Vertical,
+                            ),
+                    ) {
+                        SettingsScreen(
+                            data = data,
+                            repository = repository,
+                            backdrop = settingsBackdrop,
+                            onBack = { closeSettings() },
+                            pendingPage = pendingSettingsPage,
+                            onPendingPageHandled = { pendingSettingsPage = null },
+                        )
+                    }
                 }
 
                 // 新建 / 编辑页：自定义 IME 同步抽屉容器，放在根层最上方以盖住顶栏、底栏与设置页；
@@ -711,6 +756,7 @@ fun YouxuApp(
                     onDelete = { taskId -> repository.deleteTask(taskId) },
                     availableTags = data.tags,
                     onAddTag = { name -> repository.addTag(name) },
+                    onDeleteTags = { tags -> repository.deleteTags(tags) },
                 )
 
                 // 首次启动引导：NexioUI 流光背景 + 欢迎 / 功能介绍 + 个性化设置 + 权限申请，完成后不再显示

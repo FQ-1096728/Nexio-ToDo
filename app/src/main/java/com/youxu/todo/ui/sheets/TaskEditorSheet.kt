@@ -100,6 +100,7 @@ fun TaskEditorSheet(
     onDelete: (String) -> Unit,
     availableTags: List<String>,
     onAddTag: (String) -> Boolean,
+    onDeleteTags: (List<String>) -> Unit,
 ) {
     val scheme = NexioTheme.colorScheme
     val existing = request.task
@@ -164,6 +165,12 @@ fun TaskEditorSheet(
                 tagError = null
             }
         }
+    }
+    val deleteTags: (List<String>) -> Unit = { tags ->
+        val removed = tags.toSet()
+        selectedTags = selectedTags.filterNot { it in removed }
+        if (tagError != null) tagError = null
+        onDeleteTags(tags)
     }
 
     // 编辑已有任务时不允许切换为打卡任务（类型不同）；新建时可选单次 / 长期 / 打卡三种
@@ -488,6 +495,8 @@ fun TaskEditorSheet(
                             onAddTag = addTagFromInput,
                             title = "分组（标签，可选）",
                             chipSpacing = sheetGap,
+                            backdrop = holder.value ?: backdrop,
+                            onDeleteTags = deleteTags,
                         )
 
                         // ── 打卡周期选择 ─────────────────────────────────────
@@ -638,6 +647,8 @@ fun TaskEditorSheet(
                             onAddTag = addTagFromInput,
                             title = "分组（标签，可选）",
                             chipSpacing = sheetGap,
+                            backdrop = holder.value ?: backdrop,
+                            onDeleteTags = deleteTags,
                         )
 
                         // ── 长期目标：里程碑拆解 ─────────────────────────────

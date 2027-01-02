@@ -5,7 +5,7 @@ import java.util.UUID
 /** 新建记录时使用的唯一 ID。 */
 fun newId(): String = UUID.randomUUID().toString()
 
-/** 预设常用标签：始终保留且不可删除；用户可在其基础上添加自定义标签。 */
+/** 预设常用标签：首次使用与旧数据迁移时自动补齐；用户可像自定义标签一样长按批量删除。 */
 val PresetTags: List<String> = listOf("工作", "学习", "生活", "健康", "家庭", "灵感")
 
 /** 单个标签允许的最大字符数。 */
@@ -181,7 +181,7 @@ val AppSettings.hapticFeedbackEnabled: Boolean get() = hapticFeedback != false
 data class AppData(
     val tasks: List<Task> = emptyList(),
     val habits: List<Habit> = emptyList(),
-    /** 可用标签：前 [PresetTags] 个为预设标签，其后为用户自定义标签。 */
+    /** 可用标签：默认初始为 [PresetTags]，用户可自行删除预设或添加自定义标签。 */
     val tags: List<String> = PresetTags,
     val settings: AppSettings = AppSettings(),
 )
