@@ -6,6 +6,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -110,6 +112,10 @@ private const val MONTH_PAGE_COUNT = 120 * 12
 private val DAY_ANCHOR: LocalDate = LocalDate.of(1970, 1, 1)
 private val DAY_ANCHOR_EPOCH: Long = DAY_ANCHOR.toEpochDay()
 private const val DAY_PAGE_COUNT = 47847
+
+// 单日展开卡片固定尺寸（px）：宽 1087、高 1793
+private const val DAY_CARD_WIDTH_PX = 1087f
+private const val DAY_CARD_HEIGHT_PX = 1793f
 
 private fun monthPageIndex(month: YearMonth): Int =
     ((month.year - MONTH_ANCHOR.year) * 12 + (month.monthValue - MONTH_ANCHOR.monthValue))
@@ -502,8 +508,8 @@ private fun CalendarMonthCell(
 }
 /**
  * 日期展开卡片（挂在根层，覆盖顶栏 / 底栏）：
- * - 通过 NexioUI [rememberMorphTransition] 从被点击的日期格子形变展开为缩短后的大圆角单日卡片；
- * - 卡内横向翻页切换相邻日期；关闭按钮 / 系统返回由形变控制器播放收起转场后回调 [onDismiss]。
+ * - 通过 NexioUI [rememberMorphTransition] 从被点击的日期格子形变展开为固定 1087 × 1793 px 的单日卡片；
+ * - 卡内横向翻页切换相邻日期；关闭按钮 / 点击卡片外遮罩关闭（不接管左右返回手势）。
  */
 @Composable
 fun CalendarDayOverlay(
@@ -523,10 +529,9 @@ fun CalendarDayOverlay(
         val scheme = NexioTheme.colorScheme
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
-        val horizontalMarginPx = with(density) { 26.dp.toPx() }
-        val cardWidthPx = (widthPx - horizontalMarginPx * 2f).coerceAtLeast(1f)
-        // 缩短单日卡片：高度取屏幕的 76% 并垂直居中
-        val cardHeightPx = (heightPx * 0.76f).coerceAtLeast(1f)
+        // 单日展开卡片固定尺寸 1087 × 1793 px，在屏幕中水平 / 垂直居中
+        val cardWidthPx = DAY_CARD_WIDTH_PX
+        val cardHeightPx = DAY_CARD_HEIGHT_PX
         val cardLeftPx = (widthPx - cardWidthPx) / 2f
         val cardTopPx = (heightPx - cardHeightPx) / 2f
         val cornerPx = with(density) { 28.dp.toPx() }
@@ -553,6 +558,10 @@ fun CalendarDayOverlay(
             startCornerRadiusDp = 12f,
             onBackStart = {},
             onBack = onDismiss,
+            // 关闭方式限定为「点击卡片外区域」与卡片内关闭按钮：禁用左右返回手势的预测性收起，
+            // 并在系统返回完成时拦截为回弹（settleBack），不触发收起转场
+            interceptBack = { true },
+            predictiveBackEnabled = { false },
             sourceBounds = { localSource },
         )
         Box(
@@ -563,6 +572,14 @@ fun CalendarDayOverlay(
                     if (alpha > 0f) drawRect(Color.Black.copy(alpha = alpha))
                 },
         ) {
+            // 卡片外遮罩区域：单击关闭卡片（卡片自身会拦截点击，不会穿透到这里）
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(morph) {
+                        detectTapGestures(onTap = { morph.close() })
+                    },
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -571,7 +588,9 @@ fun CalendarDayOverlay(
                         height = with(density) { cardHeightPx.toDp() },
                     )
                     .morphPage(morph)
-                    .background(scheme.surface, ContinuousRoundedRectangle(28.dp)),
+                    .background(scheme.surface, ContinuousRoundedRectangle(28.dp))
+                    // 拦截卡片内的点击（含空白区域），避免穿透到外层遮罩触发关闭
+                    .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 Box(
                     modifier = Modifier

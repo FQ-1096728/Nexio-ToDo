@@ -88,6 +88,18 @@ data class ChangelogEntry(
 /** 随安装包内置的更新日志（远端暂无 Release 或未获取到更新说明时展示）。 */
 val LOCAL_CHANGELOG: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v0.2-beta26122",
+        date = "2027-01-02",
+        changes = listOf(
+            "⚠️ 重要：本版本更换了应用签名，与以前版本不兼容，无法覆盖安装 —— 请先删除 / 卸载旧版本（含 v0.2-alpha2612 及更早版本）再安装本版本",
+            "卸载旧版本会清除应用内数据，建议先在「设置 → 备份与同步」导出备份，安装新版本后再恢复",
+            "更新页版本卡进场动画：动画状态改为绘制阶段读取，计时器推迟到首帧布局 / 绘制提交后启动，消除首次进入时的掉帧",
+            "版本号逐字上浮合并为单条时间线，减少动画协程与状态刷新",
+            "全局顶栏模糊带向下加长 40px",
+            "日历单日展开卡片固定为 1087 × 1793 px，改为点击卡片外区域或关闭按钮关闭，不再响应左右返回手势",
+        ),
+    ),
+    ChangelogEntry(
         version = "v0.2-alpha2612",
         date = "2027-01-02",
         changes = listOf(
@@ -298,7 +310,7 @@ object UpdateChecker {
     fun currentVersion(context: Context): String = runCatching {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.2-alpha2612"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "v0.2-beta26122"
 
     /** 把 Release 说明按行拆成条目（去掉 Markdown 列表符号与空行）。 */
     fun splitChangelog(notes: String): List<String> = notes.lineSequence()

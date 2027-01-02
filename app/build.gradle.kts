@@ -25,8 +25,8 @@ android {
         applicationId = "com.youxu.todo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "v0.2-alpha2612"
+        versionCode = 27
+        versionName = "v0.2-beta26122"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -129,6 +129,17 @@ private const val HeroCardAspect = 1.0f
 /** 版本卡在平板端的宽度上限。 */
 private val HeroCardMaxWidth = 440.dp
 
+/**
+ * 等页面首帧布局与绘制都提交后再让进场动画起跑：
+ * 首次打开更新页时，首帧还要承担 LazyColumn 布局、SoftGlass 采样层录制、离屏层创建与 GPU 资源初始化；
+ * 若动画时钟在组合阶段（首帧之前）就启动，这几帧的冷启动成本会直接吃掉动画前几帧，表现为首次触发的掉帧。
+ * 等两个帧时钟：第 1 个等首帧 measure / layout 完成，第 2 个等首帧 draw 提交（含 GPU 资源初始化）。
+ */
+private suspend fun awaitHeroContentDrawn() {
+    withFrameNanos { }
+    withFrameNanos { }
+}
+
 /** 取版本号的主.次两位；无法解析时返回 null，调用方改用完整版本号。 */
 private fun majorMinorVersion(version: String): String? {
     val parts = version.trim().removePrefix("v").removePrefix("V").split('.')
@@ -582,7 +593,7 @@ private fun HeroCardPlaceholder(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .cardEnterLayer(enter.value),
+                .cardEnterLayer { enter.value },
         ) {
             HeroCardFace(sheenOnEnter = true, highlighted = hasUpdate) {
                 HeroCardFront(
@@ -601,16 +612,24 @@ private fun HeroCardPlaceholder(
 @Composable
 private fun rememberCardEnter(animateIn: Boolean = true): Animatable<Float, AnimationVector1D> {
     val enter = remember { Animatable(if (animateIn) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (animateIn) enter.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+    LaunchedEffect(animateIn) {
+        if (animateIn) {
+            awaitHeroContentDrawn()
+            enter.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        }
     }
     return enter
 }
 
-private fun Modifier.cardEnterLayer(progress: Float): Modifier = graphicsLayer {
-    alpha = progress
-    translationY = (1f - progress) * 6.dp.toPx()
-    val scale = 0.99f + 0.01f * progress
+/**
+ * 进场层：动画值以 lambda 传入，在 graphicsLayer 的绘制 / 图层更新阶段才读取快照状态，
+ * 组合阶段不再读取 enter.value，避免进场期间逐帧重组整个版本卡子树。
+ */
+private fun Modifier.cardEnterLayer(progress: () -> Float): Modifier = graphicsLayer {
+    val p = progress().coerceIn(0f, 1f)
+    alpha = p
+    translationY = (1f - p) * 6.dp.toPx()
+    val scale = 0.99f + 0.01f * p
     scaleX = scale
     scaleY = scale
 }
@@ -637,6 +656,7 @@ private fun HeroCardFace(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(sheenOnEnter, lifecycleOwner) {
         if (sheenOnEnter) {
+            awaitHeroContentDrawn()
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 sheen.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
                 while (true) {
@@ -652,13 +672,13 @@ private fun HeroCardFace(
     // 格线随首次高光逐条显影。
     val gridReveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        awaitHeroContentDrawn()
         gridReveal.animateTo(1f, tween(1000, delayMillis = 100, easing = LinearEasing))
     }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .clip(shape),
         ) {
             Box(
@@ -790,6 +810,7 @@ private fun HeroCardFront(
     val lift = remember(animateIn) { Animatable(if (animateIn) 0f else 1f) }
     LaunchedEffect(animateIn) {
         if (animateIn) {
+            awaitHeroContentDrawn()
             lift.animateTo(1f, tween(520, delayMillis = 80, easing = FastOutSlowInEasing))
         }
     }
@@ -896,6 +917,21 @@ private fun HeroCardFront(
 @Composable
 private fun AnimatedHeroVersion(heroNumber: String, color: Color, animateIn: Boolean = true) {
     val chars = remember(heroNumber) { heroNumber.toList() }
+    // 全部字符共用一条时间线：一个 Animatable + 一个 LaunchedEffect，避免每个字符各起一条动画协程
+    val rise = remember(heroNumber, animateIn) { Animatable(if (animateIn) 0f else 1f) }
+    val totalMillis = 120f + 440f + 30f * (chars.size - 1).coerceAtLeast(0)
+    LaunchedEffect(heroNumber, animateIn) {
+        if (animateIn) {
+            awaitHeroContentDrawn()
+            rise.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = totalMillis.roundToInt(),
+                    easing = LinearEasing,
+                ),
+            )
+        }
+    }
     Row(verticalAlignment = Alignment.Bottom) {
         NexioText(
             text = "V ",
@@ -907,21 +943,6 @@ private fun AnimatedHeroVersion(heroNumber: String, color: Color, animateIn: Boo
             modifier = Modifier.alignByBaseline(),
         )
         chars.forEachIndexed { index, ch ->
-            val rise = remember(heroNumber, index, animateIn) {
-                Animatable(if (animateIn) 0f else 1f)
-            }
-            LaunchedEffect(heroNumber, index, animateIn) {
-                if (animateIn) {
-                    rise.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(
-                            durationMillis = 440,
-                            delayMillis = 120 + index * 30,
-                            easing = FastOutSlowInEasing,
-                        ),
-                    )
-                }
-            }
             NexioText(
                 text = ch.toString(),
                 style = NexioTheme.textStyles.title1,
@@ -933,8 +954,12 @@ private fun AnimatedHeroVersion(heroNumber: String, color: Color, animateIn: Boo
                     .alignByBaseline()
                     .clipToBounds()
                     .graphicsLayer {
-                        translationY = (1f - rise.value) * 72.dp.toPx()
-                        alpha = rise.value
+                        // 读取只在图层阶段发生：按统一时间线换算每个字符的 30ms 错峰与 440ms 上浮
+                        val elapsed = rise.value * totalMillis - 120f - index * 30f
+                        val local = (elapsed / 440f).coerceIn(0f, 1f)
+                        val p = FastOutSlowInEasing.transform(local)
+                        translationY = (1f - p) * 72.dp.toPx()
+                        alpha = p
                     },
             )
         }

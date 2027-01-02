@@ -19,7 +19,7 @@ local.properties
 signing/
 
 # 只保留发布用的最终 APK，回退包与临时产物不入库
-!apk/NexioToDo+v0.2-alpha2612.apk
+!apk/NexioToDo+v0.2-beta26122.apk
 apk/*-prev.apk
 apk/*-rollback*.apk
 apk/*.idsig

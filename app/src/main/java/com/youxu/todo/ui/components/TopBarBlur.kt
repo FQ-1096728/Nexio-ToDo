@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur
@@ -17,6 +18,9 @@ import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBarDefaults
 import com.haooz.softglass.backdrop.GlassBackdrop
+
+/** 顶栏模糊带在「状态栏 + 顶栏高度」之外额外向下延伸的像素数。 */
+private const val TopBarBlurExtraPx = 40
 
 /**
  * 全应用顶栏模糊的唯一入口：所有页面（主界面三页签、设置页及全部二级 / 文档页）的顶栏都通过本组件
@@ -45,10 +49,12 @@ fun BlurredTopBar(
         return
     }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // 只加长模糊带的绘制高度，不改顶栏内容与 Scaffold 的布局高度；40px 按当前屏幕密度换算成 dp
+    val extraBlurHeight = with(LocalDensity.current) { TopBarBlurExtraPx.toDp() }
     TopBarBlurBand(
         backdrop = backdrop,
         modifier = modifier.fillMaxWidth(),
-        height = statusBarHeight + blurHeight,
+        height = statusBarHeight + blurHeight + extraBlurHeight,
         tintIntensity = tintIntensity,
         content = content,
     )
